@@ -1,0 +1,96 @@
+/* Module Manager Styles */
+
+.module-manager {
+  padding: 20px;
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  margin-bottom: 20px;
+}
+
+.module-manager h2 {
+  color: #333;
+  font-size: 20px;
+  margin-bottom: 20px;
+  text-align: center;
+}
+
+.modules-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 15px;
+  margin-bottom: 20px;
+}
+
+.module-card {
+  padding: 15px;
+  border-radius: 8px;
+  text-align: center;
+  transition: all 0.3s ease;
+  border: 2px solid transparent;
+}
+
+.module-card.enabled {
+  background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%);
+  border-color: #2ecc71;
+}
+
+.module-card.enabled:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 6px 15px rgba(46, 204, 113, 0.3);
+}
+
+.module-card.disabled {
+  background: #f5f5f5;
+  border-color: #ddd;
+  opacity: 0.6;
+}
+
+.module-icon {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
+
+.module-card h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  margin: 10px 0 5px 0;
+}
+
+.module-card p {
+  font-size: 12px;
+  color: #666;
+  margin: 0;
+}
+
+.module-card.enabled p {
+  color: #27853b;
+  font-weight: 600;
+}
+
+.no-modules {
+  text-align: center;
+  padding: 40px;
+  color: #999;
+  background: #f9f9f9;
+  border-radius: 8px;
+  border: 2px dashed #ddd;
+}
+
+.loading {
+  text-align: center;
+  padding: 20px;
+  color: #666;
+}
+
+@media (max-width: 768px) {
+  .modules-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+  }
+
+  .module-manager h2 {
+    font-size: 18px;
+  }
+}
