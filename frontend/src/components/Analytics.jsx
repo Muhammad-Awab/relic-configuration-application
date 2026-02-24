@@ -93,7 +93,7 @@ const Analytics = ({ shopId }) => {
 
   // Prepare chart data for top products
   const topProductsData = {
-    labels: dashboardData.topProducts?.map(p => p.product[0]?.name) || [],
+    labels: dashboardData.topProducts?.map(p => p.name || 'Unknown') || [],
     datasets: [
       {
         label: 'Units Sold',
@@ -111,15 +111,15 @@ const Analytics = ({ shopId }) => {
       <div className="profit-summary">
         <div className="profit-card">
           <h3>Today's Profit</h3>
-          <p className="profit-amount">${profitData.today.toFixed(2)}</p>
+          <p className="profit-amount">Rs {profitData.today.toFixed(2)}</p>
         </div>
         <div className="profit-card">
           <h3>This Month's Profit</h3>
-          <p className="profit-amount">${profitData.monthly.toFixed(2)}</p>
+          <p className="profit-amount">Rs {profitData.monthly.toFixed(2)}</p>
         </div>
         <div className="profit-card">
           <h3>Total Profit</h3>
-          <p className="profit-amount">${profitData.total.toFixed(2)}</p>
+          <p className="profit-amount">Rs {profitData.total.toFixed(2)}</p>
         </div>
       </div>
 
@@ -160,7 +160,10 @@ const Analytics = ({ shopId }) => {
                 <span className="alert-icon">⚠️</span>
                 <div className="alert-content">
                   <p><strong>{product.name}</strong></p>
-                  <p>Stock: {product.quantity} (Reorder Level: {product.reorderLevel})</p>
+                  <p>
+                    Stock: {product.currentStock ?? product.stockQuantity ?? product.stockInUnits ?? 0}
+                    {' '} (Alert Level: {product.lowStockAlert ?? 0})
+                  </p>
                 </div>
               </div>
             ))}

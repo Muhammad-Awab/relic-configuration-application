@@ -9,6 +9,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
   const [scanning, setScanning] = useState(false);
   const [scannedQR, setScannedQR] = useState('');
   const [product, setProduct] = useState(null);
+  const [selectedVariant, setSelectedVariant] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [discount, setDiscount] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -81,6 +82,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         }
       );
       setProduct(response.data.product);
+      setSelectedVariant(response.data.product?.matchedVariant || null);
     } catch (err) {
       setError('Product not found');
       setProduct(null);
@@ -104,6 +106,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
       if (response.data.products.length > 0) {
         setProduct(response.data.products[0]);
+        setSelectedVariant(response.data.products[0]?.matchedVariant || null);
         setError('');
       } else {
         setError('No products found');
@@ -126,19 +129,25 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
     try {
       const response = await axios.post(
-        `${process.env.REACT_APP_API_URL}/shopkeeper/scan-and-sell`,
+        `${process.env.REACT_APP_API_URL}/shopkeeper/sell`,
         {
-          productId: product._id,
-          quantity: parseInt(quantity),
           shop: shopId,
-          discount: parseFloat(discount) || 0,
+          items: [
+            {
+              itemId: product._id,
+              quantity: parseInt(quantity, 10),
+              discount: parseFloat(discount) || 0,
+              variantSku: selectedVariant?.sku || undefined
+            }
+          ],
           paymentMethod: 'cash'
         },
         { headers }
       );
 
-      setSuccess(`Sale recorded! Profit: ${response.data.transaction.profit}`);
+      setSuccess(`Sale recorded! Total: Rs ${response.data.transaction.totalAmount.toFixed(2)}`);
       setProduct(null);
+      setSelectedVariant(null);
       setQuantity(1);
       setDiscount(0);
       setManualSearch('');
@@ -200,10 +209,19 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
           <h3>Product Selected: {product.name}</h3>
           <div className="product-info">
             <p><strong>Category:</strong> {product.category}</p>
-            <p><strong>Available Quantity:</strong> {product.quantity}</p>
-            {product.versions && product.versions.length > 0 && (
-              <p><strong>Price:</strong> ${product.versions[0].sellingPrice}</p>
+            {selectedVariant && (
+              <p>
+                <strong>Variant:</strong> {selectedVariant.size} / {selectedVariant.color}
+              </p>
             )}
+            <p>
+              <strong>Available Quantity:</strong>{' '}
+              {selectedVariant?.stockQuantity ?? product.stockQuantity ?? product.stockInUnits ?? 0}
+            </p>
+            <p>
+              <strong>Price:</strong> Rs{' '}
+              {selectedVariant?.sellingPrice || product.sellingPrice || product.retailPricePerUnit || 0}
+            </p>
           </div>
 
           <div className="sale-form">
@@ -215,7 +233,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                   min="1"
-                  max={product.quantity}
+                  max={selectedVariant?.stockQuantity ?? product.stockQuantity ?? product.stockInUnits ?? 0}
                 />
               </div>
               <div className="form-group">

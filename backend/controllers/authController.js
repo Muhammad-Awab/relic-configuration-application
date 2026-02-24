@@ -16,12 +16,10 @@ const getEnabledFeatures = (businessType) => {
   switch (businessType) {
     case 'product':
       return { ...baseFeatures, products: true };
+    case 'clothing':
+      return { ...baseFeatures, products: true, clothing: true };
     case 'recipe':
       return { ...baseFeatures, products: true, ingredients: true, recipes: true };
-    case 'service':
-      return { ...baseFeatures, services: true };
-    case 'hybrid':
-      return { ...baseFeatures, products: true, ingredients: true, recipes: true, services: true };
     case 'wholesale':
       return { ...baseFeatures, products: true, wholesale: true };
     default:
@@ -173,7 +171,7 @@ exports.createShopWithBusinessType = async (req, res) => {
     }
 
     // Validate business type
-    const validBusinessTypes = ['product', 'recipe', 'service', 'hybrid', 'wholesale'];
+    const validBusinessTypes = ['product', 'clothing', 'recipe', 'wholesale'];
     if (!validBusinessTypes.includes(businessType)) {
       return res.status(400).json({
         message: `Business type must be one of: ${validBusinessTypes.join(', ')}`
@@ -241,38 +239,6 @@ exports.createShopWithBusinessType = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
-      description: shopDescription,
-      owner: ownerUser._id,
-      superadmin: req.user.id, // Assuming superadmin is making this request
-      businessType,
-      enabledFeatures,
-      location,
-      currency: currency || 'USD'
-    });
-
-    await shop.save();
-
-    // Update owner user's shop reference
-    ownerUser.shop = shop._id;
-    if (ownerUser.role === 'shopkeeper') {
-      ownerUser.superadminId = req.user.id;
-    }
-    await ownerUser.save();
-
-    res.status(201).json({
-      message: 'Shop created successfully with business type',
-      shop: {
-        id: shop._id,
-        name: shop.name,
-        businessType: shop.businessType,
-        enabledFeatures: shop.enabledFeatures,
-        owner: ownerUser.name
-      }
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
 
 // Update shop business type and features (Superadmin only)
 exports.updateShopBusinessType = async (req, res) => {
@@ -286,7 +252,7 @@ exports.updateShopBusinessType = async (req, res) => {
       });
     }
 
-    const validBusinessTypes = ['product', 'recipe', 'service', 'hybrid', 'wholesale'];
+    const validBusinessTypes = ['product', 'clothing', 'recipe', 'wholesale'];
     if (!validBusinessTypes.includes(businessType)) {
       return res.status(400).json({
         message: `Business type must be one of: ${validBusinessTypes.join(', ')}`

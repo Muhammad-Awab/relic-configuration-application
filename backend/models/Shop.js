@@ -32,16 +32,16 @@ const shopSchema = new mongoose.Schema(
     // Business Type Selection
     businessType: {
       type: String,
-      enum: ['product', 'recipe', 'service', 'hybrid', 'wholesale'],
+      enum: ['product', 'clothing', 'recipe', 'wholesale'],
       required: [true, 'Business type is required']
     },
     
     // Feature Flags - Enable/disable modules based on business type
     enabledFeatures: {
       products: { type: Boolean, default: true },
+      clothing: { type: Boolean, default: false },
       ingredients: { type: Boolean, default: false },
       recipes: { type: Boolean, default: false },
-      services: { type: Boolean, default: false },
       wholesale: { type: Boolean, default: false },
       qrScanning: { type: Boolean, default: true },
       manualEntry: { type: Boolean, default: true },

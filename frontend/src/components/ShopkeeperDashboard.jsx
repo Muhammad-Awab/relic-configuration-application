@@ -22,7 +22,7 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
         { headers }
       );
       setStats(response.data.todaySales);
-      setRecentTransactions(response.data.recentTransactions);
+      setRecentTransactions(response.data.recentTransactions || []);
     } catch (error) {
       console.error('Failed to fetch dashboard data:', error);
     } finally {
@@ -56,7 +56,7 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
           </div>
           <div className="stat-card">
             <h3>Today's Revenue</h3>
-            <p className="stat-value">${stats?.totalAmount?.toFixed(2) || 0}</p>
+            <p className="stat-value">Rs {stats?.totalAmount?.toFixed(2) || 0}</p>
           </div>
         </div>
 
@@ -85,17 +85,22 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
               <h3>Recent Transactions</h3>
               <div className="transactions-list">
                 {recentTransactions.length > 0 ? (
-                  recentTransactions.map((transaction) => (
-                    <div key={transaction._id} className="transaction-item">
-                      <div className="transaction-info">
-                        <p><strong>{transaction.product?.name}</strong></p>
-                        <p>Qty: {transaction.quantity} x ${transaction.unitPrice}</p>
+                  recentTransactions.map((transaction) => {
+                    const firstItem = transaction.items?.[0];
+                    const itemName = firstItem?.itemId?.name || 'Item';
+                    const itemCount = transaction.items?.length || 0;
+                    return (
+                      <div key={transaction._id} className="transaction-item">
+                        <div className="transaction-info">
+                          <p><strong>{itemName}</strong></p>
+                          <p>Items: {itemCount}</p>
+                        </div>
+                        <div className="transaction-amount">
+                          <p>Rs {(transaction.totalAmount || 0).toFixed(2)}</p>
+                        </div>
                       </div>
-                      <div className="transaction-amount">
-                        <p>${transaction.totalAmount}</p>
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
                   <p>No transactions yet</p>
                 )}

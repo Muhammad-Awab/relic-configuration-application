@@ -1,33 +1,186 @@
+const mongoose = require('mongoose');
 const Product = require('../models/Product');
-const ProductVariant = require('../models/ProductVariant');
+const Clothing = require('../models/Clothing');
+const RecipeProduct = require('../models/RecipeProduct');
+const WholesaleProduct = require('../models/WholesaleProduct');
+const RawMaterial = require('../models/RawMaterial');
+const Supplier = require('../models/Supplier');
+const Shop = require('../models/Shop');
+
+const getBusinessModel = (businessType) => {
+  switch (businessType) {
+    case 'product':
+      return Product;
+    case 'clothing':
+      return Clothing;
+    case 'recipe':
+      return RecipeProduct;
+    case 'wholesale':
+      return WholesaleProduct;
+    default:
+      return Product;
+  }
+};
+
+const resolveSupplierId = async (shopId, supplierName) => {
+  if (!supplierName) return null;
+  const existing = await Supplier.findOne({ shop: shopId, name: supplierName });
+  if (existing) return existing._id;
+  const supplier = new Supplier({ shop: shopId, name: supplierName });
+  await supplier.save();
+  return supplier._id;
+};
+
+const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}) => {
+  const supplierName = body.supplierName;
+  let supplierId;
+
+  if (supplierName !== undefined) {
+    if (supplierName) {
+      supplierId = await resolveSupplierId(shopId, supplierName);
+    } else if (!options.isUpdate) {
+      supplierId = null;
+    }
+  }
+
+  if (businessType === 'product') {
+    return {
+      shop: shopId,
+      name: body.name,
+      category: body.category,
+      brand: body.brand || null,
+      sku: body.sku,
+      barcode: body.barcode || null,
+      costPrice: body.costPrice,
+      sellingPrice: body.sellingPrice,
+      stockQuantity: body.stockQuantity || 0,
+      unit: body.unit || 'piece',
+      ...(supplierId !== undefined && { supplierId }),
+      lowStockAlert: body.lowStockAlert ?? 5,
+      expiryDate: body.expiryDate || null,
+      batchNumber: body.batchNumber || null,
+      taxPercentage: body.taxPercentage ?? 0,
+      purchaseHistory: Array.isArray(body.purchaseHistory) ? body.purchaseHistory : []
+    };
+  }
+
+  if (businessType === 'clothing') {
+    return {
+      shop: shopId,
+      name: body.name,
+      category: body.category,
+      brand: body.brand || null,
+      description: body.description || '',
+      variants: Array.isArray(body.variants) ? body.variants : [],
+      defaultUnit: body.defaultUnit || 'piece',
+      ...(supplierId !== undefined && { supplierId }),
+      lowStockAlert: body.lowStockAlert ?? 2
+    };
+  }
+
+  if (businessType === 'recipe') {
+    const ingredients = Array.isArray(body.ingredients) ? body.ingredients : [];
+    const normalizedIngredients = [];
+
+    for (const ingredient of ingredients) {
+      if (ingredient.rawMaterialId) {
+        if (!mongoose.Types.ObjectId.isValid(ingredient.rawMaterialId)) {
+          if (!ingredient.rawMaterialName) {
+            throw new Error('Invalid raw material id provided');
+          }
+        } else {
+          normalizedIngredients.push({
+            rawMaterialId: ingredient.rawMaterialId,
+            qty: ingredient.qty
+          });
+          continue;
+        }
+      }
+
+      if (ingredient.rawMaterialName && ingredient.unit && ingredient.costPerUnit) {
+        let rawMaterial = await RawMaterial.findOne({
+          shop: shopId,
+          name: ingredient.rawMaterialName
+        });
+
+        if (!rawMaterial) {
+          rawMaterial = new RawMaterial({
+            shop: shopId,
+            name: ingredient.rawMaterialName,
+            unit: ingredient.unit,
+            costPerUnit: ingredient.costPerUnit,
+            stockQuantity: ingredient.stockQuantity || 0
+          });
+          await rawMaterial.save();
+        }
+
+        if (!ingredient.qty && ingredient.qty !== 0) {
+          throw new Error('Ingredient qty is required');
+        }
+
+        normalizedIngredients.push({
+          rawMaterialId: rawMaterial._id,
+          qty: ingredient.qty
+        });
+      }
+    }
+
+    return {
+      shop: shopId,
+      name: body.name,
+      category: body.category || null,
+      ingredients: normalizedIngredients,
+      sellingPrice: body.sellingPrice,
+      wastePercentage: body.wastePercentage ?? 0,
+      yield: body.yield ?? 1
+    };
+  }
+
+  if (businessType === 'wholesale') {
+    return {
+      shop: shopId,
+      name: body.name,
+      category: body.category,
+      brand: body.brand || null,
+      sku: body.sku,
+      barcode: body.barcode || null,
+      unit: body.unit || 'piece',
+      bulkUnit: body.bulkUnit || 'carton',
+      piecesPerBulk: body.piecesPerBulk ?? 24,
+      costPricePerUnit: body.costPricePerUnit,
+      retailPricePerUnit: body.retailPricePerUnit,
+      wholesaleTiers: Array.isArray(body.wholesaleTiers) ? body.wholesaleTiers : [],
+      stockInUnits: body.stockInUnits || 0,
+      lowStockAlert: body.lowStockAlert ?? 10,
+      minWholesaleQty: body.minWholesaleQty ?? 10,
+      minBulkQty: body.minBulkQty ?? 1,
+      ...(supplierId !== undefined && { supplierId })
+    };
+  }
+
+  return { shop: shopId };
+};
 
 // ============ PRODUCT (BASE) OPERATIONS ============
 
-// Add Product (Base product)
+// Add Product (Business-type aware)
 exports.addProduct = async (req, res) => {
   try {
-    const { name, category, description, shop } = req.body;
+    const { shop } = req.body;
 
-    // Validation
-    if (!name || !category || !shop) {
-      return res.status(400).json({ message: 'Product name, category, and shop are required' });
+    if (!shop) {
+      return res.status(400).json({ message: 'Shop is required' });
     }
 
-    // Check if product with same name exists in shop
-    const existingProduct = await Product.findOne({ name, shop });
-    if (existingProduct) {
-      return res.status(400).json({
-        message: 'Product with this name already exists in this shop'
-      });
+    const shopDoc = await Shop.findById(shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
     }
 
-    const product = new Product({
-      shop,
-      name,
-      category,
-      description,
-      isActive: true
-    });
+    const Model = getBusinessModel(shopDoc.businessType);
+    const payload = await mapPayloadByBusinessType(shopDoc.businessType, shop, req.body);
+
+    const product = new Model(payload);
 
     await product.save();
 
@@ -45,11 +198,21 @@ exports.getAllProducts = async (req, res) => {
   try {
     const { shop, category } = req.query;
 
-    let filter = { isActive: true };
-    if (shop) filter.shop = shop;
+    if (!shop) {
+      return res.status(400).json({ message: 'Shop is required' });
+    }
+
+    const shopDoc = await Shop.findById(shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
+    }
+
+    const Model = getBusinessModel(shopDoc.businessType);
+
+    const filter = { shop };
     if (category) filter.category = category;
 
-    const products = await Product.find(filter)
+    const products = await Model.find(filter)
       .populate('shop', 'name')
       .sort({ createdAt: -1 });
 
@@ -62,56 +225,67 @@ exports.getAllProducts = async (req, res) => {
   }
 };
 
-// Get single product with variants
+// Get single product
 exports.getProduct = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id)
-      .populate('shop', 'name');
+    const productId = req.params.id;
 
-    if (!product) {
+    const models = [Product, Clothing, RecipeProduct, WholesaleProduct];
+    let found = null;
+
+    for (const Model of models) {
+      found = await Model.findById(productId).populate('shop', 'name businessType');
+      if (found) break;
+    }
+
+    if (!found) {
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    // Get all variants for this product
-    const variants = await ProductVariant.find({
-      product: product._id,
-      isActive: true
-    });
-
-    res.status(200).json({
-      product,
-      variants,
-      variantCount: variants.length
-    });
+    res.status(200).json({ product: found });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-// Update product (base info only)
+// Update product
 exports.updateProduct = async (req, res) => {
   try {
-    const { name, category, description, isActive } = req.body;
+    const productId = req.params.id;
+    const models = [Product, Clothing, RecipeProduct, WholesaleProduct];
+    let currentProduct = null;
+    let Model = null;
 
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
-      {
-        ...(name && { name }),
-        ...(category && { category }),
-        ...(description !== undefined && { description }),
-        ...(isActive !== undefined && { isActive })
-      },
-      { new: true, runValidators: true }
-    );
+    for (const candidate of models) {
+      currentProduct = await candidate.findById(productId);
+      if (currentProduct) {
+        Model = candidate;
+        break;
+      }
+    }
 
-    if (!product) {
+    if (!currentProduct) {
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    res.status(200).json({
-      message: 'Product updated successfully',
-      product
+    const shopDoc = await Shop.findById(currentProduct.shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
+    }
+
+    const payload = await mapPayloadByBusinessType(
+      shopDoc.businessType,
+      currentProduct.shop,
+      req.body,
+      { isUpdate: true }
+    );
+
+    const product = await Model.findByIdAndUpdate(productId, payload, {
+      new: true,
+      runValidators: true
     });
+
+    res.status(200).json({ message: 'Product updated successfully', product });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -120,242 +294,28 @@ exports.updateProduct = async (req, res) => {
 // Delete product
 exports.deleteProduct = async (req, res) => {
   try {
-    const product = await Product.findByIdAndUpdate(
-      req.params.id,
-      { isActive: false },
-      { new: true }
-    );
+    const productId = req.params.id;
+    const models = [Product, Clothing, RecipeProduct, WholesaleProduct];
+    let deleted = null;
 
-    if (!product) {
+    for (const Model of models) {
+      deleted = await Model.findByIdAndDelete(productId);
+      if (deleted) break;
+    }
+
+    if (!deleted) {
       return res.status(404).json({ message: 'Product not found' });
     }
 
-    res.status(200).json({
-      message: 'Product deleted successfully',
-      product
-    });
+    res.status(200).json({ message: 'Product deleted successfully', product: deleted });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-// ============ PRODUCT VARIANT OPERATIONS ============
+// ============ SEARCH OPERATIONS ============
 
-// Add product variant
-exports.addVariant = async (req, res) => {
-  try {
-    const { productId, shop } = req.params;
-    const {
-      company,
-      variantName,
-      internalCode,
-      barcode,
-      purchasePrice,
-      sellingPrice,
-      stockQuantity,
-      unitType,
-      boxSize,
-      lowStockAlert
-    } = req.body;
-
-    // Validate required fields
-    if (!company || !variantName || !internalCode || purchasePrice === undefined || sellingPrice === undefined) {
-      return res.status(400).json({
-        message: 'Company, variant name, internal code, purchase price, and selling price are required'
-      });
-    }
-
-    // Validate prices
-    if (sellingPrice < purchasePrice) {
-      return res.status(400).json({
-        message: 'Selling price must be greater than or equal to purchase price'
-      });
-    }
-
-    // Check if product exists
-    const product = await Product.findById(productId);
-    if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
-    }
-
-    // Check for duplicate internal code in shop
-    const existingVariant = await ProductVariant.findOne({
-      shop,
-      internalCode
-    });
-    if (existingVariant) {
-      return res.status(400).json({
-        message: 'A variant with this internal code already exists in this shop'
-      });
-    }
-
-    const variant = new ProductVariant({
-      product: productId,
-      shop,
-      company,
-      variantName,
-      internalCode,
-      barcode,
-      purchasePrice,
-      sellingPrice,
-      stockQuantity: stockQuantity || 0,
-      unitType: unitType || 'piece',
-      boxSize,
-      lowStockAlert: lowStockAlert || 10,
-      isActive: true
-    });
-
-    await variant.save();
-
-    res.status(201).json({
-      message: 'Product variant created successfully',
-      variant
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
-// Get all variants for a product
-exports.getVariants = async (req, res) => {
-  try {
-    const { productId, shop } = req.params;
-
-    const variants = await ProductVariant.find({
-      product: productId,
-      shop,
-      isActive: true
-    }).populate('product', 'name category');
-
-    res.status(200).json({
-      count: variants.length,
-      variants
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
-// Get single variant
-exports.getVariant = async (req, res) => {
-  try {
-    const { variantId } = req.params;
-
-    const variant = await ProductVariant.findById(variantId)
-      .populate('product', 'name category')
-      .populate('shop', 'name');
-
-    if (!variant) {
-      return res.status(404).json({ message: 'Variant not found' });
-    }
-
-    res.status(200).json({ variant });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
-// Update variant
-exports.updateVariant = async (req, res) => {
-  try {
-    const { variantId } = req.params;
-    const {
-      company,
-      variantName,
-      purchasePrice,
-      sellingPrice,
-      stockQuantity,
-      lowStockAlert,
-      isActive
-    } = req.body;
-
-    // Validate prices if provided
-    if (purchasePrice !== undefined && sellingPrice !== undefined) {
-      if (sellingPrice < purchasePrice) {
-        return res.status(400).json({
-          message: 'Selling price must be greater than or equal to purchase price'
-        });
-      }
-    }
-
-    const variant = await ProductVariant.findByIdAndUpdate(
-      variantId,
-      {
-        ...(company && { company }),
-        ...(variantName && { variantName }),
-        ...(purchasePrice !== undefined && { purchasePrice }),
-        ...(sellingPrice !== undefined && { sellingPrice }),
-        ...(stockQuantity !== undefined && { stockQuantity }),
-        ...(lowStockAlert !== undefined && { lowStockAlert }),
-        ...(isActive !== undefined && { isActive })
-      },
-      { new: true, runValidators: true }
-    );
-
-    if (!variant) {
-      return res.status(404).json({ message: 'Variant not found' });
-    }
-
-    res.status(200).json({
-      message: 'Variant updated successfully',
-      variant
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
-// Update variant stock
-exports.updateVariantStock = async (req, res) => {
-  try {
-    const { variantId } = req.params;
-    const { quantity, operation } = req.body; // operation: 'add', 'subtract', 'set'
-
-    if (!quantity || !operation) {
-      return res.status(400).json({
-        message: 'Quantity and operation (add/subtract/set) are required'
-      });
-    }
-
-    const variant = await ProductVariant.findById(variantId);
-    if (!variant) {
-      return res.status(404).json({ message: 'Variant not found' });
-    }
-
-    let newStock;
-    switch (operation) {
-      case 'add':
-        newStock = variant.stockQuantity + quantity;
-        break;
-      case 'subtract':
-        newStock = variant.stockQuantity - quantity;
-        if (newStock < 0) {
-          return res.status(400).json({ message: 'Insufficient stock' });
-        }
-        break;
-      case 'set':
-        newStock = quantity;
-        if (newStock < 0) {
-          return res.status(400).json({ message: 'Stock cannot be negative' });
-        }
-        break;
-      default:
-        return res.status(400).json({ message: 'Invalid operation' });
-    }
-
-    variant.stockQuantity = newStock;
-    await variant.save();
-
-    res.status(200).json({
-      message: 'Stock updated successfully',
-      variant
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
-
-// Search variants by barcode
+// Search products by barcode
 exports.searchByBarcode = async (req, res) => {
   try {
     const { barcode, shop } = req.query;
@@ -366,23 +326,49 @@ exports.searchByBarcode = async (req, res) => {
       });
     }
 
-    const variant = await ProductVariant.findOne({
-      barcode,
-      shop,
-      isActive: true
-    }).populate('product', 'name category');
-
-    if (!variant) {
-      return res.status(404).json({ message: 'Variant not found' });
+    const shopDoc = await Shop.findById(shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
     }
 
-    res.status(200).json({ variant });
+    if (!['product', 'wholesale', 'clothing'].includes(shopDoc.businessType)) {
+      return res.status(400).json({ message: 'Barcode search not supported for this business type' });
+    }
+
+    if (shopDoc.businessType === 'clothing') {
+      const product = await Clothing.findOne({
+        shop,
+        'variants.barcode': barcode
+      });
+
+      if (!product) {
+        return res.status(404).json({ message: 'Product not found' });
+      }
+
+      const variant = (product.variants || []).find((v) => v.barcode === barcode);
+
+      return res.status(200).json({
+        product: {
+          ...product.toObject(),
+          matchedVariant: variant || null
+        }
+      });
+    }
+
+    const Model = getBusinessModel(shopDoc.businessType);
+    const product = await Model.findOne({ barcode, shop });
+
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    res.status(200).json({ product });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-// Search variants by internal code
+// Search products by SKU/code
 exports.searchByCode = async (req, res) => {
   try {
     const { code, shop } = req.query;
@@ -393,17 +379,69 @@ exports.searchByCode = async (req, res) => {
       });
     }
 
-    const variant = await ProductVariant.findOne({
-      internalCode: code,
-      shop,
-      isActive: true
-    }).populate('product', 'name category');
-
-    if (!variant) {
-      return res.status(404).json({ message: 'Variant not found' });
+    const shopDoc = await Shop.findById(shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
     }
 
-    res.status(200).json({ variant });
+    if (!['product', 'wholesale', 'clothing'].includes(shopDoc.businessType)) {
+      return res.status(400).json({ message: 'Code search not supported for this business type' });
+    }
+
+    if (shopDoc.businessType === 'clothing') {
+      const product = await Clothing.findOne({
+        shop,
+        'variants.sku': code
+      });
+
+      if (!product) {
+        return res.status(404).json({ message: 'Product not found' });
+      }
+
+      const variant = (product.variants || []).find((v) => v.sku === code);
+
+      return res.status(200).json({
+        product: {
+          ...product.toObject(),
+          matchedVariant: variant || null
+        }
+      });
+    }
+
+    const Model = getBusinessModel(shopDoc.businessType);
+    const product = await Model.findOne({ sku: code, shop });
+
+    if (!product) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
+
+    res.status(200).json({ product });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// Search products by name
+exports.searchByName = async (req, res) => {
+  try {
+    const { name, shop } = req.query;
+
+    if (!name || !shop) {
+      return res.status(400).json({ message: 'Name and shop are required' });
+    }
+
+    const shopDoc = await Shop.findById(shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
+    }
+
+    const Model = getBusinessModel(shopDoc.businessType);
+    const products = await Model.find({
+      shop,
+      name: { $regex: name, $options: 'i' }
+    }).limit(10);
+
+    res.status(200).json({ products });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

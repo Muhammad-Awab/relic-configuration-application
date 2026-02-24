@@ -1,15 +1,15 @@
 const mongoose = require('mongoose');
 
-// Sales Item in transaction - can be product or item
+// Sales Item in transaction - product, wholesale, clothing, recipe
 const saleItemSchema = new mongoose.Schema({
   itemId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: 'Item',
+    refPath: 'items.itemType',
     required: [true, 'Item is required']
   },
   itemType: {
     type: String,
-    enum: ['product', 'ingredient', 'service'],
+    enum: ['Product', 'WholesaleProduct', 'Clothing', 'RecipeProduct'],
     required: [true, 'Item type is required']
   },
   quantity: {
@@ -36,15 +36,19 @@ const saleItemSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
-  // Service specific
-  duration: Number, // in minutes for services
-  serviceParts: [ // Products used in service
-    {
-      partId: mongoose.Schema.Types.ObjectId,
-      partName: String,
-      quantity: Number
-    }
-  ]
+  variantSku: {
+    type: String,
+    default: null
+  },
+  variantSize: {
+    type: String,
+    default: null
+  },
+  variantColor: {
+    type: String,
+    default: null
+  },
+  // reserved for future extensions
 });
 
 const transactionSchema = new mongoose.Schema(
@@ -76,14 +80,6 @@ const transactionSchema = new mongoose.Schema(
       type: Number,
       default: 0,
       min: [0, 'Total discount cannot be negative']
-    },
-    
-    // Service specific
-    serviceDetails: {
-      serviceId: mongoose.Schema.Types.ObjectId,
-      serviceName: String,
-      duration: Number,
-      staffAssigned: mongoose.Schema.Types.ObjectId
     },
     
     paymentMethod: {

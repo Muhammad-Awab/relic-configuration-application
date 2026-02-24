@@ -25,16 +25,13 @@ scheduleAutoSave();
 // Routes
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/products', require('./routes/productRoutes'));
-app.use('/api/items', require('./routes/itemRoutes'));
-app.use('/api/ingredients', require('./routes/ingredientRoutes'));
-app.use('/api/recipes', require('./routes/recipeRoutes'));
-app.use('/api/services', require('./routes/serviceRoutes'));
 app.use('/api/expenses', require('./routes/expenseRoutes'));
 app.use('/api/transactions', require('./routes/transactionRoutes'));
 app.use('/api/analytics', require('./routes/analyticsRoutes'));
 app.use('/api/superadmin', require('./routes/superadminRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 app.use('/api/shopkeeper', require('./routes/shopkeeperRoutes'));
+app.use('/api/templates', require('./routes/businessTypeTemplateRoutes'));
 
 // Health check
 app.get('/health', (req, res) => {

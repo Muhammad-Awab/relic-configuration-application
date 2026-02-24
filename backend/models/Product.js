@@ -1,7 +1,16 @@
 const mongoose = require('mongoose');
 
-// Base Product Collection - General product type
-const productSchema = new mongoose.Schema(
+const PurchaseHistorySchema = new mongoose.Schema(
+  {
+    price: { type: Number, required: true },
+    date: { type: Date, default: Date.now },
+    qty: { type: Number, required: true },
+    supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier' }
+  },
+  { _id: false }
+);
+
+const ProductSchema = new mongoose.Schema(
   {
     shop: {
       type: mongoose.Schema.Types.ObjectId,
@@ -9,31 +18,55 @@ const productSchema = new mongoose.Schema(
       required: [true, 'Shop is required'],
       index: true
     },
-    name: {
+
+    name: { type: String, required: true, trim: true },
+    category: { type: String, index: true, required: true },
+    brand: { type: String, default: null },
+    sku: { type: String, required: true },
+    barcode: { type: String, default: null },
+
+    costPrice: { type: Number, required: true, min: 0 },
+    sellingPrice: { type: Number, required: true, min: 0 },
+
+    stockQuantity: { type: Number, default: 0, min: 0 },
+    unit: {
       type: String,
-      required: [true, 'Please provide a product name'],
-      trim: true
+      enum: ['piece', 'kg', 'liter', 'pack', 'box'],
+      default: 'piece'
     },
-    category: {
-      type: String,
-      required: [true, 'Please provide a category'],
-      trim: true
-    },
-    description: {
-      type: String,
-      trim: true
-    },
-    isActive: {
-      type: Boolean,
-      default: true
-    }
+
+    supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
+    lowStockAlert: { type: Number, default: 5 },
+
+    expiryDate: { type: Date, default: null },
+    batchNumber: { type: String, default: null },
+
+    taxPercentage: { type: Number, default: 0 },
+
+    purchaseHistory: { type: [PurchaseHistorySchema], default: [] }
   },
   { timestamps: true }
 );
 
-// Indexes for performance
-productSchema.index({ shop: 1, name: 1 });
-productSchema.index({ shop: 1, category: 1 });
-productSchema.index({ shop: 1, isActive: 1 });
+ProductSchema.index({ shop: 1, sku: 1 }, { unique: true });
+ProductSchema.index(
+  { shop: 1, barcode: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { barcode: { $type: 'string' } }
+  }
+);
 
-module.exports = mongoose.model('Product', productSchema);
+ProductSchema.virtual('profitPerUnit').get(function () {
+  return (this.sellingPrice || 0) - (this.costPrice || 0);
+});
+
+ProductSchema.methods.addPurchase = function ({ price, qty, supplierId }) {
+  this.purchaseHistory.push({ price, qty, supplierId });
+  const totalCost = (this.costPrice * this.stockQuantity) + (price * qty);
+  this.stockQuantity = (this.stockQuantity || 0) + qty;
+  this.costPrice = this.stockQuantity > 0 ? totalCost / this.stockQuantity : this.costPrice;
+  return this.save();
+};
+
+module.exports = mongoose.model('Product', ProductSchema);

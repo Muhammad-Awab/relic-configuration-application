@@ -284,12 +284,13 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
           )}
 
           {activeTab === 'products' && (
-            <ProductManagement shopId={shopId} />
+            <ProductManagement shopId={shopId} businessType={shopInfo?.businessType} />
           )}
 
           {activeTab === 'analytics' && (
             <Analytics shopId={shopId} />
           )}
+
         </div>
       </div>
     </div>

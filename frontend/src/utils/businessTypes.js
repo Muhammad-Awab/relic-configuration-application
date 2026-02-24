@@ -1,27 +1,24 @@
 /* Business Type Configuration */
 
 export const BUSINESS_TYPES = {
-  PRODUCT: 'product',           // Ready-made goods selling
-  RECIPE: 'recipe',             // Manufacturing/cooking
-  SERVICE: 'service',           // Service-based (no inventory)
-  HYBRID: 'hybrid',             // Products + Services
-  WHOLESALE: 'wholesale'        // Box/bulk selling
+  PRODUCT: 'product',
+  CLOTHING: 'clothing',
+  RECIPE: 'recipe',
+  WHOLESALE: 'wholesale'
 };
 
 export const BUSINESS_TYPE_LABELS = {
   product: 'Product-Based',
-  recipe: 'Recipe-Based (Manufacturing)',
-  service: 'Service-Based',
-  hybrid: 'Hybrid (Products + Services)',
+  clothing: 'Clothing (Variant-Based)',
+  recipe: 'Recipe-Based (Bakery/Restaurant)',
   wholesale: 'Wholesale'
 };
 
 export const BUSINESS_TYPE_DESCRIPTIONS = {
-  product: 'Sell ready-made products (general store, pharmacy, clothing shop)',
-  recipe: 'Buy raw materials and create final products (burger shop, bakery, restaurant)',
-  service: 'Provide services without physical inventory (barber, salon, repair shop)',
-  hybrid: 'Sell products AND provide services (mobile repair, salon with products)',
-  wholesale: 'Buy in bulk/boxes and sell as boxes or individual pieces'
+  product: 'General store, pharmacy, packaged goods',
+  clothing: 'Clothing with size/color variants',
+  recipe: 'Bakery/restaurant with ingredients-based costing',
+  wholesale: 'Bulk/box selling with tier pricing'
 };
 
 export const FEATURE_FLAGS = {
@@ -46,25 +43,18 @@ export const FEATURES_BY_BUSINESS_TYPE = {
     services: false,
     wholesale: false
   },
+  clothing: {
+    products: true,
+    ingredients: false,
+    recipes: false,
+    services: false,
+    wholesale: false
+  },
   recipe: {
     products: true,
     ingredients: true,
     recipes: true,
     services: false,
-    wholesale: false
-  },
-  service: {
-    products: false,
-    ingredients: false,
-    recipes: false,
-    services: true,
-    wholesale: false
-  },
-  hybrid: {
-    products: true,
-    ingredients: true,
-    recipes: true,
-    services: true,
     wholesale: false
   },
   wholesale: {

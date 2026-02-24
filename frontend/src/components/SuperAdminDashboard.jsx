@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import './SuperAdminDashboard.css';
-import BusinessTypeManagement from './BusinessTypeManagement';
+import Toast from './Toast';
 
 const SuperAdminDashboard = ({ user, onLogout }) => {
   const [activeTab, setActiveTab] = useState('shops');
@@ -9,9 +9,9 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
   const [users, setUsers] = useState([]);
   const [showNewShopForm, setShowNewShopForm] = useState(false);
   const [showFeaturesModal, setShowFeaturesModal] = useState(false);
-  const [showBusinessTypeModal, setShowBusinessTypeModal] = useState(false);
   const [selectedShop, setSelectedShop] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState(null);
   const [newShopData, setNewShopData] = useState({
     shopName: '',
     shopDescription: '',
@@ -53,40 +53,28 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
     
     // Validation
     if (!newShopData.shopName || !newShopData.businessType || !newShopData.ownerName || !newShopData.ownerEmail || !newShopData.ownerPassword) {
-      alert('Please fill in all required fields');
+      setToast({ type: 'warning', message: 'Please fill in all required fields' });
       return;
     }
 
     // Validate email format
     const emailRegex = /^\w+([\.-]?\w+)*@\w+([\.-]?\w+)*(\.\w{2,3})+$/;
     if (!emailRegex.test(newShopData.ownerEmail)) {
-      alert('Please enter a valid email address');
+      setToast({ type: 'warning', message: 'Please enter a valid email address' });
       return;
     }
 
     // Validate password length
     if (newShopData.ownerPassword.length < 6) {
-      alert('Password must be at least 6 characters long');
+      setToast({ type: 'warning', message: 'Password must be at least 6 characters long' });
       return;
     }
 
     try {
       setLoading(true);
 
-      // Step 1: Create the user (shopkeeper) first
-      const userResponse = await axios.post(
-        `${process.env.REACT_APP_API_URL}/auth/register`,
-        {
-          name: newShopData.ownerName,
-          email: newShopData.ownerEmail,
-          password: newShopData.ownerPassword,
-          role: 'shopkeeper'
-        },
-        { headers }
-      );
-
-      // Step 2: Create the shop with business type
-      const shopResponse = await axios.post(
+      // Create the shop with business type (this automatically creates an admin user)
+      await axios.post(
         `${process.env.REACT_APP_API_URL}/auth/shop/create-with-type`,
         {
           shopName: newShopData.shopName,
@@ -94,13 +82,17 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
           businessType: newShopData.businessType,
           ownerEmail: newShopData.ownerEmail,
           ownerName: newShopData.ownerName,
+          ownerPassword: newShopData.ownerPassword,
           location: newShopData.location,
           currency: 'USD'
         },
         { headers }
       );
 
-      alert(`✅ Shop created successfully!\n\nBusiness Type: ${newShopData.businessType}\nOwner Email: ${newShopData.ownerEmail}\n\nThe owner can now login with their credentials.`);
+      setToast({ 
+        type: 'success', 
+        message: `✅ Shop created successfully! Admin user created for ${newShopData.ownerEmail}` 
+      });
       
       // Reset form
       setNewShopData({
@@ -118,9 +110,9 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
       console.error('Failed to create shop:', error);
       
       if (error.response?.data?.message?.includes('already exists')) {
-        alert('Email already registered. Please use a different email.');
+        setToast({ type: 'error', message: '❌ Email already registered. Please use a different email.' });
       } else {
-        alert(error.response?.data?.message || 'Failed to create shop. Please try again.');
+        setToast({ type: 'error', message: error.response?.data?.message || '❌ Failed to create shop. Please try again.' });
       }
     } finally {
       setLoading(false);
@@ -173,11 +165,11 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
         { plan: 'basic' },
         { headers }
       );
-      alert('Subscription activated successfully');
+      setToast({ type: 'success', message: 'Subscription activated successfully' });
       fetchData();
     } catch (error) {
       console.error('Failed to activate subscription:', error);
-      alert('Failed to activate subscription');
+      setToast({ type: 'error', message: 'Failed to activate subscription' });
     }
   };
 
@@ -189,11 +181,11 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
         {},
         { headers }
       );
-      alert('Subscription deactivated successfully');
+      setToast({ type: 'success', message: 'Subscription deactivated successfully' });
       fetchData();
     } catch (error) {
       console.error('Failed to deactivate subscription:', error);
-      alert('Failed to deactivate subscription');
+      setToast({ type: 'error', message: 'Failed to deactivate subscription' });
     }
   };
 
@@ -212,31 +204,17 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
           data: { confirmed: true }
         }
       );
-      alert(`Shop "${shopName}" and all associated data have been permanently deleted.`);
+      setToast({ type: 'success', message: `Shop "${shopName}" and all associated data have been permanently deleted.` });
       fetchData();
     } catch (error) {
       console.error('Failed to delete shop:', error);
-      alert(error.response?.data?.message || 'Failed to delete shop');
+      setToast({ type: 'error', message: error.response?.data?.message || 'Failed to delete shop' });
     }
   };
 
   const handleOpenFeaturesModal = (shop) => {
     setSelectedShop(shop);
     setShowFeaturesModal(true);
-  };
-
-  const handleOpenBusinessTypeModal = (shop) => {
-    setSelectedShop(shop);
-    setShowBusinessTypeModal(true);
-  };
-
-  const handleBusinessTypeUpdate = (newBusinessType) => {
-    // Update the shop in the list with new business type
-    setShops(shops.map(s => 
-      s._id === selectedShop._id 
-        ? { ...s, businessType: newBusinessType }
-        : s
-    ));
   };
 
   const handleUpdateFeatures = async (features) => {
@@ -246,12 +224,12 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
         { enabledFeatures: features },
         { headers }
       );
-      alert('Features updated successfully');
+      setToast({ type: 'success', message: 'Features updated successfully' });
       setShowFeaturesModal(false);
       fetchData();
     } catch (error) {
       console.error('Failed to update features:', error);
-      alert('Failed to update features');
+      setToast({ type: 'error', message: 'Failed to update features' });
     }
   };
 
@@ -259,6 +237,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
 
   return (
     <div className="superadmin-dashboard">
+      {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
       <div className="navbar">
         <div className="logo">
           <h1>SuperAdmin Dashboard</h1>
@@ -310,10 +289,9 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                       style={{ width: '100%', padding: '10px', fontSize: '16px' }}
                     >
                       <option value="">-- Select Business Type --</option>
-                      <option value="product">🛍️ Product-Based (General Store, Pharmacy, Shop)</option>
-                      <option value="recipe">🍔 Recipe-Based (Restaurant, Bakery, Manufacturing)</option>
-                      <option value="service">✂️ Service-Based (Barber, Salon, Repair Shop)</option>
-                      <option value="hybrid">🔧 Hybrid (Mobile Repair, Salon with Products)</option>
+                      <option value="product">🛍️ Product-Based (General Store, Pharmacy)</option>
+                      <option value="clothing">👕 Clothing (Variant-Based)</option>
+                      <option value="recipe">🍔 Recipe-Based (Restaurant, Bakery)</option>
                       <option value="wholesale">📦 Wholesale (Distributor, Warehouse)</option>
                     </select>
                     <small style={{ color: '#666', marginTop: '5px', display: 'block' }}>
@@ -508,13 +486,6 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                     </div>
                     <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '10px' }}>
                       <button
-                        onClick={() => handleOpenBusinessTypeModal(shop)}
-                        className="btn-primary"
-                        style={{ background: '#667eea' }}
-                      >
-                        ⚙️ Business Type
-                      </button>
-                      <button
                         onClick={() => handleOpenFeaturesModal(shop)}
                         className="btn-primary"
                         style={{ background: '#764ba2' }}
@@ -669,17 +640,6 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
         </div>
       )}
 
-      {/* Business Type Management Modal */}
-      {showBusinessTypeModal && selectedShop && (
-        <BusinessTypeManagement
-          shop={selectedShop}
-          onClose={() => setShowBusinessTypeModal(false)}
-          onUpdate={(newBusinessType) => {
-            handleBusinessTypeUpdate(newBusinessType);
-            fetchData(); // Refresh data to get updated features
-          }}
-        />
-      )}
     </div>
   );
 };

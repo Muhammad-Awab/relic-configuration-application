@@ -1,12 +1,15 @@
 const Transaction = require('../models/Transaction');
-const ProductVariant = require('../models/ProductVariant');
+const Product = require('../models/Product');
+const WholesaleProduct = require('../models/WholesaleProduct');
+const Clothing = require('../models/Clothing');
+const RecipeProduct = require('../models/RecipeProduct');
+const Shop = require('../models/Shop');
 
-// Record Sale (with variant-based items)
+// Record Sale
 exports.recordSale = async (req, res) => {
   try {
     const { shop, items, paymentMethod = 'cash', notes } = req.body;
 
-    // Validation
     if (!shop || !items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
         message: 'Shop and items array (at least 1 item) are required'
@@ -17,61 +20,127 @@ exports.recordSale = async (req, res) => {
       return res.status(401).json({ message: 'User not authenticated' });
     }
 
-    // Validate and process each item
+    const shopDoc = await Shop.findById(shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
+    }
+
+    if (!['product', 'wholesale', 'clothing', 'recipe'].includes(shopDoc.businessType)) {
+      return res.status(400).json({
+        message: 'Sales are only supported for product, clothing, recipe, and wholesale businesses'
+      });
+    }
+
+    const isWholesale = shopDoc.businessType === 'wholesale';
+    const isClothing = shopDoc.businessType === 'clothing';
+    const isRecipe = shopDoc.businessType === 'recipe';
+
+    let Model = Product;
+    let itemType = 'Product';
+
+    if (isWholesale) {
+      Model = WholesaleProduct;
+      itemType = 'WholesaleProduct';
+    } else if (isClothing) {
+      Model = Clothing;
+      itemType = 'Clothing';
+    } else if (isRecipe) {
+      Model = RecipeProduct;
+      itemType = 'RecipeProduct';
+    }
+
     let totalAmount = 0;
     let totalProfit = 0;
     const processedItems = [];
 
     for (const item of items) {
-      const { variantId, quantity, discount = 0 } = item;
+      const { itemId, quantity, discount = 0, variantSku } = item;
 
-      // Validation
-      if (!variantId || !quantity || quantity <= 0) {
+      if (!itemId || !quantity || quantity <= 0) {
         return res.status(400).json({
-          message: 'Each item must have variantId and quantity > 0'
+          message: 'Each item must have itemId and quantity > 0'
         });
       }
 
-      // Get variant
-      const variant = await ProductVariant.findById(variantId);
-      if (!variant) {
-        return res.status(404).json({
-          message: `Variant ${variantId} not found`
-        });
+      const product = await Model.findById(itemId);
+      if (!product) {
+        return res.status(404).json({ message: `Item ${itemId} not found` });
       }
 
-      // Check stock
-      if (variant.stockQuantity < quantity) {
+      let availableStock = null;
+      let costPriceAtSale = 0;
+      let sellingPriceAtSale = 0;
+      let variantDetails = {};
+
+      if (isWholesale) {
+        availableStock = product.stockInUnits;
+        costPriceAtSale = product.costPricePerUnit;
+        sellingPriceAtSale = product.priceForQty(quantity);
+      } else if (isClothing) {
+        const variant = (product.variants || []).find((v) => v.sku === variantSku);
+        if (!variant) {
+          return res.status(400).json({
+            message: 'Variant SKU is required for clothing sales'
+          });
+        }
+        availableStock = variant.stockQuantity || 0;
+        costPriceAtSale = variant.costPrice;
+        sellingPriceAtSale = variant.sellingPrice;
+        variantDetails = {
+          variantSku: variant.sku,
+          variantSize: variant.size,
+          variantColor: variant.color
+        };
+      } else if (isRecipe) {
+        costPriceAtSale = await product.estimateCost();
+        sellingPriceAtSale = product.sellingPrice;
+      } else {
+        availableStock = product.stockQuantity;
+        costPriceAtSale = product.costPrice;
+        sellingPriceAtSale = product.sellingPrice;
+      }
+
+      if (availableStock !== null && availableStock < quantity) {
         return res.status(400).json({
-          message: `Insufficient stock for ${variant.company} ${variant.variantName}. Available: ${variant.stockQuantity}`
+          message: `Insufficient stock for ${product.name}. Available: ${availableStock}`
         });
       }
 
-      // Calculate profit
-      const purchasePriceAtSale = variant.purchasePrice;
-      const sellingPriceAtSale = variant.sellingPrice;
-      const itemProfit = (sellingPriceAtSale - purchasePriceAtSale) * quantity;
-      const itemTotal = (sellingPriceAtSale * quantity) - discount;
+      const itemTotal = (sellingPriceAtSale * quantity) - (discount || 0);
+      const itemProfit = ((sellingPriceAtSale - costPriceAtSale) * quantity) - (discount || 0);
 
-      // Store prices at time of sale for historical accuracy
       processedItems.push({
-        variantId,
+        itemId,
+        itemType,
         quantity,
-        purchasePriceAtSale,
+        costPriceAtSale,
         sellingPriceAtSale,
         discount: discount || 0,
-        profit: itemProfit
+        profit: itemProfit,
+        ...variantDetails
       });
 
       totalAmount += itemTotal;
       totalProfit += itemProfit;
 
-      // Update stock
-      variant.stockQuantity -= quantity;
-      await variant.save();
+      if (isWholesale) {
+        product.stockInUnits = Math.max(0, product.stockInUnits - quantity);
+        await product.save();
+      } else if (isClothing) {
+        const variantIndex = (product.variants || []).findIndex((v) => v.sku === variantSku);
+        if (variantIndex >= 0) {
+          product.variants[variantIndex].stockQuantity = Math.max(
+            0,
+            (product.variants[variantIndex].stockQuantity || 0) - quantity
+          );
+        }
+        await product.save();
+      } else if (!isRecipe) {
+        product.stockQuantity = Math.max(0, product.stockQuantity - quantity);
+        await product.save();
+      }
     }
 
-    // Create transaction
     const transaction = new Transaction({
       shop,
       soldBy: req.user.id,
@@ -84,9 +153,6 @@ exports.recordSale = async (req, res) => {
     });
 
     await transaction.save();
-
-    // Populate for response
-    await transaction.populate('items.variantId', 'company variantName barcode');
     await transaction.populate('soldBy', 'name email');
 
     res.status(201).json({
@@ -120,8 +186,8 @@ exports.getTransactions = async (req, res) => {
     }
 
     const transactions = await Transaction.find(filter)
-      .populate('items.variantId', 'company variantName barcode')
       .populate('soldBy', 'name email')
+      .populate('items.itemId', 'name sku barcode')
       .sort({ date: -1 });
 
     res.status(200).json({ count: transactions.length, transactions });
@@ -225,38 +291,3 @@ exports.getTotalProfit = async (req, res) => {
   }
 };
 
-// Get Monthly Profit
-exports.getMonthlyProfit = async (req, res) => {
-  try {
-    const { shop, month, year } = req.query;
-
-    if (!shop) {
-      return res.status(400).json({ message: 'Shop is required' });
-    }
-
-    const currentDate = new Date();
-    const monthValue = month ? parseInt(month) - 1 : currentDate.getMonth();
-    const yearValue = year ? parseInt(year) : currentDate.getFullYear();
-
-    const startOfMonth = new Date(yearValue, monthValue, 1);
-    const endOfMonth = new Date(yearValue, monthValue + 1, 0, 23, 59, 59, 999);
-
-    const transactions = await Transaction.find({
-      shop,
-      createdAt: { $gte: startOfMonth, $lte: endOfMonth }
-    });
-
-    const totalAmount = transactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
-    const totalProfit = transactions.reduce((sum, t) => sum + (t.totalProfit || 0), 0);
-
-    res.status(200).json({
-      month: startOfMonth.toLocaleString('default', { month: 'long', year: 'numeric' }),
-      transactionCount: transactions.length,
-      totalAmount,
-      totalProfit,
-      averageTransaction: transactions.length > 0 ? totalAmount / transactions.length : 0
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-};
