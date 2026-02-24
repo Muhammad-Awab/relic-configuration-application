@@ -26,6 +26,7 @@ const ClothingSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     category: { type: String, required: true, index: true },
     brand: { type: String, default: null },
+    barcode: { type: String, default: null },
     description: { type: String, default: '' },
 
     variants: { type: [VariantSchema], default: [] },

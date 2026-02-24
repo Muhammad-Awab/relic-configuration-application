@@ -106,22 +106,28 @@ exports.recordSale = async (req, res) => {
         });
       }
 
-      const itemTotal = (sellingPriceAtSale * quantity) - (discount || 0);
-      const itemProfit = ((sellingPriceAtSale - costPriceAtSale) * quantity) - (discount || 0);
+      const discountAmount = parseFloat(discount) || 0;
+      const itemTotal = parseFloat(((sellingPriceAtSale * quantity) - discountAmount).toFixed(2));
+      // Profit = (Revenue - Cost)
+      // Revenue = (SellingPrice * Qty) - Discount
+      // Cost = CostPrice * Qty
+      // Profit = Revenue - Cost = (SellingPrice * Qty - Discount) - (CostPrice * Qty)
+      //        = (SellingPrice - CostPrice) * Qty - Discount
+      const itemProfit = parseFloat((((sellingPriceAtSale - costPriceAtSale) * quantity) - discountAmount).toFixed(2));
 
       processedItems.push({
         itemId,
         itemType,
         quantity,
-        costPriceAtSale,
-        sellingPriceAtSale,
-        discount: discount || 0,
+        costPriceAtSale: parseFloat(costPriceAtSale.toFixed(2)),
+        sellingPriceAtSale: parseFloat(sellingPriceAtSale.toFixed(2)),
+        discount: discountAmount,
         profit: itemProfit,
         ...variantDetails
       });
 
-      totalAmount += itemTotal;
-      totalProfit += itemProfit;
+      totalAmount = parseFloat((totalAmount + itemTotal).toFixed(2));
+      totalProfit = parseFloat((totalProfit + itemProfit).toFixed(2));
 
       if (isWholesale) {
         product.stockInUnits = Math.max(0, product.stockInUnits - quantity);
@@ -141,13 +147,17 @@ exports.recordSale = async (req, res) => {
       }
     }
 
+    const totalDiscountAmount = parseFloat(
+      processedItems.reduce((sum, item) => sum + (item.discount || 0), 0).toFixed(2)
+    );
+
     const transaction = new Transaction({
       shop,
       soldBy: req.user.id,
       items: processedItems,
-      totalAmount,
-      totalProfit,
-      totalDiscount: processedItems.reduce((sum, item) => sum + (item.discount || 0), 0),
+      totalAmount: parseFloat(totalAmount.toFixed(2)),
+      totalProfit: parseFloat(totalProfit.toFixed(2)),
+      totalDiscount: totalDiscountAmount,
       paymentMethod,
       notes
     });

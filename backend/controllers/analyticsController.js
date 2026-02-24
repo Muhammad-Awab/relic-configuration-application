@@ -36,45 +36,46 @@ exports.getDashboardAnalytics = async (req, res) => {
       return res.status(404).json({ message: 'Shop not found' });
     }
 
-    const Model = getBusinessModel(shopDoc.businessType);
-    const collectionName = getModelCollectionName(Model);
 
     const filter = { shop };
 
-    // Most sold products
+    // Most sold products — extended to all business types
     let topProducts = [];
-    if (['product', 'wholesale'].includes(shopDoc.businessType)) {
-      topProducts = await Transaction.aggregate([
-        { $match: { shop: shopDoc._id } },
-        { $unwind: '$items' },
-        {
-          $group: {
-            _id: '$items.itemId',
-            totalQty: { $sum: '$items.quantity' },
-            totalAmount: {
-              $sum: {
-                $subtract: [
-                  { $multiply: ['$items.sellingPriceAtSale', '$items.quantity'] },
-                  '$items.discount'
-                ]
-              }
-            },
-            totalProfit: { $sum: '$items.profit' }
-          }
-        },
-        { $sort: { totalQty: -1 } },
-        { $limit: 10 },
-        { $lookup: { from: collectionName, localField: '_id', foreignField: '_id', as: 'item' } },
-        {
-          $project: {
-            totalQty: 1,
-            totalAmount: 1,
-            totalProfit: 1,
-            name: { $arrayElemAt: ['$item.name', 0] }
-          }
+    const Model = getBusinessModel(shopDoc.businessType);
+    const collectionName = getModelCollectionName(Model);
+    topProducts = await Transaction.aggregate([
+      { $match: { shop: shopDoc._id } },
+      { $unwind: '$items' },
+      {
+        $group: {
+          _id: '$items.itemId',
+          totalQty: { $sum: '$items.quantity' },
+          // Revenue per item = (sellingPrice × qty) − discount
+          totalAmount: {
+            $sum: {
+              $subtract: [
+                { $multiply: ['$items.sellingPriceAtSale', '$items.quantity'] },
+                { $ifNull: ['$items.discount', 0] }
+              ]
+            }
+          },
+          // Use pre-computed profit stored on each item
+          totalProfit: { $sum: { $ifNull: ['$items.profit', 0] } }
         }
-      ]);
-    }
+      },
+      { $sort: { totalQty: -1 } },
+      { $limit: 10 },
+      { $lookup: { from: collectionName, localField: '_id', foreignField: '_id', as: 'item' } },
+      {
+        $project: {
+          totalQty: 1,
+          totalAmount: 1,
+          totalProfit: 1,
+          name: { $arrayElemAt: ['$item.name', 0] }
+        }
+      }
+    ]);
+
 
     // Sales by category
     let salesByCategory = [];

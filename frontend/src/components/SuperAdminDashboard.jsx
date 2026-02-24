@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import './SuperAdminDashboard.css';
 import Toast from './Toast';
+import SuperAdminAnalytics from './SuperAdminAnalytics';
 
 const SuperAdminDashboard = ({ user, onLogout }) => {
   const [activeTab, setActiveTab] = useState('shops');
@@ -50,7 +51,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
 
   const handleCreateShop = async (e) => {
     e.preventDefault();
-    
+
     // Validation
     if (!newShopData.shopName || !newShopData.businessType || !newShopData.ownerName || !newShopData.ownerEmail || !newShopData.ownerPassword) {
       setToast({ type: 'warning', message: 'Please fill in all required fields' });
@@ -89,11 +90,11 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
         { headers }
       );
 
-      setToast({ 
-        type: 'success', 
-        message: `✅ Shop created successfully! Admin user created for ${newShopData.ownerEmail}` 
+      setToast({
+        type: 'success',
+        message: `✅ Shop created successfully! Admin user created for ${newShopData.ownerEmail}`
       });
-      
+
       // Reset form
       setNewShopData({
         shopName: '',
@@ -108,7 +109,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
       fetchData();
     } catch (error) {
       console.error('Failed to create shop:', error);
-      
+
       if (error.response?.data?.message?.includes('already exists')) {
         setToast({ type: 'error', message: '❌ Email already registered. Please use a different email.' });
       } else {
@@ -192,14 +193,14 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
   const handleDeleteShop = async (shopId, shopName) => {
     // First confirmation
     if (!window.confirm(`Are you sure you want to delete "${shopName}"?`)) return;
-    
+
     // Second confirmation for permanent deletion
     if (!window.confirm('This action is PERMANENT and cannot be undone. All users associated with this shop will be deleted. Continue?')) return;
 
     try {
       await axios.delete(
         `${process.env.REACT_APP_API_URL}/superadmin/shops/${shopId}`,
-        { 
+        {
           headers,
           data: { confirmed: true }
         }
@@ -251,6 +252,12 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
       <div className="container">
         <div className="sidebar">
           <button
+            className={`nav-btn ${activeTab === 'analytics' ? 'active' : ''}`}
+            onClick={() => setActiveTab('analytics')}
+          >
+            System Analytics
+          </button>
+          <button
             className={`nav-btn ${activeTab === 'shops' ? 'active' : ''}`}
             onClick={() => setActiveTab('shops')}
           >
@@ -265,6 +272,12 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
         </div>
 
         <div className="main-content">
+          {activeTab === 'analytics' && (
+            <div className="analytics-tab-section">
+              <SuperAdminAnalytics />
+            </div>
+          )}
+
           {activeTab === 'shops' && (
             <div className="shops-section">
               <div className="section-header">
@@ -430,8 +443,8 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                     <button type="submit" className="btn-primary">
                       ✅ Create Shop with Business Type
                     </button>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       className="btn-secondary"
                       onClick={() => setShowNewShopForm(false)}
                       style={{ background: '#ccc', color: '#333' }}
@@ -473,7 +486,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                         {shop.subscription?.isActive ? `Active (${shop.subscription?.plan || 'N/A'})` : 'Inactive'}
                       </span></p>
                       {shop.enabledFeatures && (
-                        <p><strong>Features:</strong> 
+                        <p><strong>Features:</strong>
                           <div style={{ marginTop: '5px', fontSize: '12px' }}>
                             {shop.enabledFeatures.products && <span style={{ marginRight: '10px' }}>📦 Products</span>}
                             {shop.enabledFeatures.ingredients && <span style={{ marginRight: '10px' }}>🥘 Ingredients</span>}

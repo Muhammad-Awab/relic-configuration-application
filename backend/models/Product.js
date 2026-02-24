@@ -63,9 +63,14 @@ ProductSchema.virtual('profitPerUnit').get(function () {
 
 ProductSchema.methods.addPurchase = function ({ price, qty, supplierId }) {
   this.purchaseHistory.push({ price, qty, supplierId });
-  const totalCost = (this.costPrice * this.stockQuantity) + (price * qty);
+  // Use Math.round to avoid floating-point drift that accumulates with parseFloat/toFixed
+  const round2 = (n) => Math.round(n * 100) / 100;
+  const totalCost = round2((this.costPrice * this.stockQuantity) + (price * qty));
   this.stockQuantity = (this.stockQuantity || 0) + qty;
-  this.costPrice = this.stockQuantity > 0 ? totalCost / this.stockQuantity : this.costPrice;
+  // Recalculate weighted average cost price with stable rounding
+  this.costPrice = this.stockQuantity > 0
+    ? round2(totalCost / this.stockQuantity)
+    : this.costPrice;
   return this.save();
 };
 

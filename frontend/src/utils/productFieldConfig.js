@@ -46,6 +46,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
         { name: 'name', label: 'Item Name', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'text', required: true },
         { name: 'brand', label: 'Brand', type: 'text', required: false },
+        { name: 'barcode', label: 'Barcode (Item-level)', type: 'text', required: false },
         { name: 'description', label: 'Description', type: 'textarea', required: false }
       ],
       inventory: [
@@ -65,7 +66,8 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
     fields: {
       basicInfo: [
         { name: 'name', label: 'Recipe Product Name', type: 'text', required: true },
-        { name: 'category', label: 'Category', type: 'text', required: false }
+        { name: 'category', label: 'Category', type: 'text', required: false },
+        { name: 'barcode', label: 'Barcode', type: 'text', required: false }
       ],
       pricing: [
         { name: 'sellingPrice', label: 'Selling Price', type: 'number', required: true },

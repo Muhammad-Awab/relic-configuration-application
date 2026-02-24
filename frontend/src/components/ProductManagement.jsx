@@ -205,12 +205,14 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       setFormData({
         ...base,
         ...product,
+        // Use the enriched ingredient data already returned by the API
+        // (rawMaterialName, unit, costPerUnit are populated server-side)
         ingredients: (product.ingredients || []).map((ing) => ({
-          rawMaterialId: ing.rawMaterialId,
-          qty: ing.qty,
-          rawMaterialName: '',
-          unit: 'kg',
-          costPerUnit: 0
+          rawMaterialId: ing.rawMaterialId || '',
+          qty: ing.qty ?? 0,
+          rawMaterialName: ing.rawMaterialName || '',
+          unit: ing.unit || 'kg',
+          costPerUnit: ing.costPerUnit ?? 0
         }))
       });
       return;

@@ -11,6 +11,7 @@ const RecipeProductSchema = new mongoose.Schema(
 
     name: { type: String, required: true, trim: true },
     category: { type: String, default: null },
+    barcode: { type: String, default: null },
 
     ingredients: {
       type: [
@@ -39,10 +40,15 @@ RecipeProductSchema.methods.estimateCost = async function () {
   for (const ing of this.ingredients) {
     const raw = await RawMaterial.findById(ing.rawMaterialId).lean();
     if (!raw) continue;
-    total += (raw.costPerUnit || 0) * ing.qty;
+    const ingredientCost = parseFloat(((raw.costPerUnit || 0) * ing.qty).toFixed(2));
+    total = parseFloat((total + ingredientCost).toFixed(2));
   }
-  total = total * (1 + (this.wastePercentage || 0) / 100);
-  if (this.yield && this.yield > 0) total = total / this.yield;
+  // Apply waste percentage
+  total = parseFloat((total * (1 + ((this.wastePercentage || 0) / 100))).toFixed(2));
+  // Apply yield adjustment
+  if (this.yield && this.yield > 0) {
+    total = parseFloat((total / this.yield).toFixed(2));
+  }
   return total;
 };
 

@@ -1,159 +1,398 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
-import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend } from 'chart.js';
-import { Line, Bar } from 'react-chartjs-2';
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  Title,
+  Tooltip,
+  Legend,
+  Filler
+} from 'chart.js';
+import { Line, Bar, Pie, Doughnut } from 'react-chartjs-2';
 import './Analytics.css';
 
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, Title, Tooltip, Legend);
+// ✅ Register ALL needed Chart.js components including ArcElement for Pie/Doughnut
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  Title,
+  Tooltip,
+  Legend,
+  Filler
+);
+
+const COLORS = {
+  purple: '#667eea',
+  violet: '#764ba2',
+  green: '#48bb78',
+  yellow: '#f6b93b',
+  red: '#e17055',
+  blue: '#0984e3',
+  pink: '#fd79a8',
+  teal: '#00cec9',
+  orange: '#e67e22',
+  gray: '#95a5a6'
+};
+
+const PIE_PALETTE = Object.values(COLORS);
+
+const chartOptions = (title) => ({
+  responsive: true,
+  maintainAspectRatio: true,
+  plugins: {
+    legend: { position: 'top' },
+    title: { display: !!title, text: title }
+  }
+});
+
+const pieOptions = {
+  responsive: true,
+  maintainAspectRatio: true,
+  plugins: {
+    legend: { position: 'right' },
+    tooltip: {
+      callbacks: {
+        label: (ctx) => ` ${ctx.label}: Rs ${(ctx.raw || 0).toFixed(2)}`
+      }
+    }
+  }
+};
 
 const Analytics = ({ shopId }) => {
   const [dashboardData, setDashboardData] = useState(null);
-  const [salesTrends, setSalesTrends] = useState(null);
-  const [profitData, setProfitData] = useState({ today: 0, monthly: 0, total: 0 });
+  const [salesTrends, setSalesTrends] = useState([]);
+  const [profitData, setProfitData] = useState({
+    today: 0, monthly: 0, total: 0,
+    todaySales: 0, monthlySales: 0, totalSales: 0
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const activityStart = useRef(Date.now());
+
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
 
   useEffect(() => {
     fetchAnalyticsData();
+    activityStart.current = Date.now();
+
+    // Log analytics page visit on unmount
+    return () => {
+      const secs = Math.round((Date.now() - activityStart.current) / 1000);
+      if (secs > 2) {
+        axios.post(
+          `${process.env.REACT_APP_API_URL}/superadmin/activity`,
+          { shopId, module: 'analytics', action: 'Viewed Analytics', durationSeconds: secs },
+          { headers }
+        ).catch(() => { });
+      }
+    };
   }, []);
 
   const fetchAnalyticsData = async () => {
     try {
       setLoading(true);
+      setError('');
 
-      // Get dashboard analytics
-      const dashboardResponse = await axios.get(
-        `${process.env.REACT_APP_API_URL}/analytics/dashboard?shop=${shopId}`,
-        { headers }
-      );
+      const [dashRes, trendsRes, todayRes, monthlyRes, totalRes] = await Promise.allSettled([
+        axios.get(`${process.env.REACT_APP_API_URL}/analytics/dashboard?shop=${shopId}`, { headers }),
+        axios.get(`${process.env.REACT_APP_API_URL}/analytics/trends?shop=${shopId}&days=30`, { headers }),
+        axios.get(`${process.env.REACT_APP_API_URL}/transactions/profit/today?shop=${shopId}`, { headers }),
+        axios.get(`${process.env.REACT_APP_API_URL}/transactions/profit/monthly?shop=${shopId}`, { headers }),
+        axios.get(`${process.env.REACT_APP_API_URL}/transactions/profit/total?shop=${shopId}`, { headers })
+      ]);
 
-      // Get sales trends
-      const trendsResponse = await axios.get(
-        `${process.env.REACT_APP_API_URL}/analytics/trends?shop=${shopId}&days=30`,
-        { headers }
-      );
+      if (dashRes.status === 'fulfilled') setDashboardData(dashRes.value.data);
+      if (trendsRes.status === 'fulfilled') setSalesTrends(trendsRes.value.data.trends || []);
 
-      // Get profit data
-      const todayResponse = await axios.get(
-        `${process.env.REACT_APP_API_URL}/transactions/profit/today?shop=${shopId}`,
-        { headers }
-      );
+      const todayD = todayRes.status === 'fulfilled' ? todayRes.value.data : {};
+      const monthlyD = monthlyRes.status === 'fulfilled' ? monthlyRes.value.data : {};
+      const totalD = totalRes.status === 'fulfilled' ? totalRes.value.data : {};
 
-      const monthlyResponse = await axios.get(
-        `${process.env.REACT_APP_API_URL}/transactions/profit/monthly?shop=${shopId}`,
-        { headers }
-      );
-
-      const totalResponse = await axios.get(
-        `${process.env.REACT_APP_API_URL}/transactions/profit/total?shop=${shopId}`,
-        { headers }
-      );
-
-      setDashboardData(dashboardResponse.data);
-      setSalesTrends(trendsResponse.data.trends);
       setProfitData({
-        today: todayResponse.data.totalProfit,
-        monthly: monthlyResponse.data.totalProfit,
-        total: totalResponse.data.totalProfit
+        today: todayD.totalProfit || 0,
+        monthly: monthlyD.totalProfit || 0,
+        total: totalD.totalProfit || 0,
+        todaySales: todayD.totalAmount || 0,
+        monthlySales: monthlyD.totalAmount || 0,
+        totalSales: totalD.totalAmount || 0
       });
     } catch (err) {
-      setError('Failed to fetch analytics data');
+      setError('Failed to load analytics. Please try again.');
       console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
-  if (loading) return <div className="loading">Loading analytics...</div>;
-  if (error) return <div className="error-message">{error}</div>;
-  if (!dashboardData) return null;
+  if (loading) return <div className="analytics-loading">⏳ Loading analytics...</div>;
+  if (error) return <div className="analytics-error">{error} <button onClick={fetchAnalyticsData} className="btn-refresh">Retry</button></div>;
 
-  // Prepare chart data for sales trends
-  const trendChartData = {
-    labels: salesTrends?.map(t => t._id) || [],
+  // ── Chart Data ──────────────────────────────────────────────────────────────
+
+  // 1. Sales & Profit trend line
+  const trendData = {
+    labels: salesTrends.map(t => {
+      const d = new Date(t._id);
+      return isNaN(d) ? t._id : d.toLocaleDateString('en-PK', { month: 'short', day: 'numeric' });
+    }),
     datasets: [
       {
-        label: 'Daily Sales',
-        data: salesTrends?.map(t => t.totalSales) || [],
-        borderColor: '#667eea',
-        backgroundColor: 'rgba(102, 126, 234, 0.1)',
-        tension: 0.4
+        label: 'Sales Revenue',
+        data: salesTrends.map(t => t.totalSales || 0),
+        borderColor: COLORS.purple,
+        backgroundColor: 'rgba(102,126,234,0.12)',
+        tension: 0.4,
+        fill: true,
+        pointRadius: 4,
+        pointHoverRadius: 7
       },
       {
-        label: 'Daily Profit',
-        data: salesTrends?.map(t => t.totalProfit) || [],
-        borderColor: '#48bb78',
-        backgroundColor: 'rgba(72, 187, 120, 0.1)',
-        tension: 0.4
+        label: 'Profit',
+        data: salesTrends.map(t => t.totalProfit || 0),
+        borderColor: COLORS.green,
+        backgroundColor: 'rgba(72,187,120,0.12)',
+        tension: 0.4,
+        fill: true,
+        pointRadius: 4,
+        pointHoverRadius: 7
       }
     ]
   };
 
-  // Prepare chart data for top products
+  // 2. Top Products bar
   const topProductsData = {
-    labels: dashboardData.topProducts?.map(p => p.name || 'Unknown') || [],
+    labels: (dashboardData?.topProducts || []).map(p => p.name || 'Unknown'),
     datasets: [
       {
         label: 'Units Sold',
-        data: dashboardData.topProducts?.map(p => p.totalQty) || [],
-        backgroundColor: ['#667eea', '#764ba2', '#48bb78', '#f6b93b', '#e17055']
+        data: (dashboardData?.topProducts || []).map(p => p.totalQty || 0),
+        backgroundColor: PIE_PALETTE.slice(0, 10),
+        borderRadius: 6
       }
     ]
   };
 
+  // 3. Profit Pie — Revenue vs Cost vs Profit (all-time)
+  const totalCost = Math.max(0, profitData.totalSales - profitData.total);
+  const profitPieData = {
+    labels: ['Net Profit', 'Cost of Goods', 'Unrecorded (No Sales)'],
+    datasets: [
+      {
+        data: [
+          profitData.total > 0 ? profitData.total : 0,
+          totalCost > 0 ? totalCost : 0,
+          profitData.totalSales === 0 ? 1 : 0
+        ],
+        backgroundColor: [COLORS.green, COLORS.red, COLORS.gray],
+        borderWidth: 2,
+        borderColor: '#fff'
+      }
+    ]
+  };
+
+  // 4. Category distribution doughnut
+  const categoryData = {
+    labels: (dashboardData?.salesByCategory || []).map(c => c._id || 'Uncategorized'),
+    datasets: [
+      {
+        data: (dashboardData?.salesByCategory || []).map(c => c.count || 0),
+        backgroundColor: PIE_PALETTE,
+        borderWidth: 2,
+        borderColor: '#fff'
+      }
+    ]
+  };
+
+  // 5. Top products revenue vs profit grouped bar
+  const topProductsRevenueData = {
+    labels: (dashboardData?.topProducts || []).map(p => p.name || 'Unknown'),
+    datasets: [
+      {
+        label: 'Revenue (Rs)',
+        data: (dashboardData?.topProducts || []).map(p => +(p.totalAmount || 0).toFixed(2)),
+        backgroundColor: 'rgba(102,126,234,0.8)',
+        borderRadius: 4
+      },
+      {
+        label: 'Profit (Rs)',
+        data: (dashboardData?.topProducts || []).map(p => +(p.totalProfit || 0).toFixed(2)),
+        backgroundColor: 'rgba(72,187,120,0.8)',
+        borderRadius: 4
+      }
+    ]
+  };
+
+  const hasTopProducts = (dashboardData?.topProducts || []).length > 0;
+  const hasSalesTrend = salesTrends.length > 0;
+  const hasCategories = (dashboardData?.salesByCategory || []).length > 0;
+  const hasProfitData = profitData.totalSales > 0;
+
   return (
     <div className="analytics-container">
-      <h2>Sales Analytics & Dashboard</h2>
+      <div className="analytics-header">
+        <h2>📊 Sales Analytics & Dashboard</h2>
+        <button onClick={fetchAnalyticsData} className="btn-refresh">🔄 Refresh</button>
+      </div>
 
-      {/* Profit Summary */}
-      <div className="profit-summary">
-        <div className="profit-card">
-          <h3>Today's Profit</h3>
-          <p className="profit-amount">Rs {profitData.today.toFixed(2)}</p>
+      {/* ── KPI Cards ──────────────────────────────────────────────────── */}
+      <div className="kpi-grid">
+        <div className="kpi-card kpi-blue">
+          <div className="kpi-icon">💰</div>
+          <div className="kpi-content">
+            <p className="kpi-label">Today's Revenue</p>
+            <p className="kpi-value">Rs {profitData.todaySales.toFixed(2)}</p>
+            <p className="kpi-sub">Profit: Rs {profitData.today.toFixed(2)}</p>
+          </div>
         </div>
-        <div className="profit-card">
-          <h3>This Month's Profit</h3>
-          <p className="profit-amount">Rs {profitData.monthly.toFixed(2)}</p>
+        <div className="kpi-card kpi-green">
+          <div className="kpi-icon">📅</div>
+          <div className="kpi-content">
+            <p className="kpi-label">This Month's Revenue</p>
+            <p className="kpi-value">Rs {profitData.monthlySales.toFixed(2)}</p>
+            <p className="kpi-sub">Profit: Rs {profitData.monthly.toFixed(2)}</p>
+          </div>
         </div>
-        <div className="profit-card">
-          <h3>Total Profit</h3>
-          <p className="profit-amount">Rs {profitData.total.toFixed(2)}</p>
+        <div className="kpi-card kpi-purple">
+          <div className="kpi-icon">🏆</div>
+          <div className="kpi-content">
+            <p className="kpi-label">All-Time Revenue</p>
+            <p className="kpi-value">Rs {profitData.totalSales.toFixed(2)}</p>
+            <p className="kpi-sub">Profit: Rs {profitData.total.toFixed(2)}</p>
+          </div>
+        </div>
+        <div className="kpi-card kpi-orange">
+          <div className="kpi-icon">📈</div>
+          <div className="kpi-content">
+            <p className="kpi-label">Profit Margin</p>
+            <p className="kpi-value">
+              {profitData.totalSales > 0
+                ? ((profitData.total / profitData.totalSales) * 100).toFixed(1)
+                : '0.0'}%
+            </p>
+            <p className="kpi-sub">Overall margin</p>
+          </div>
         </div>
       </div>
 
-      {/* Charts Section */}
-      <div className="charts-section">
-        <div className="chart-container">
-          <h3>Sales & Profit Trends (Last 30 Days)</h3>
-          <Line data={trendChartData} options={{ responsive: true }} />
+      {/* ── Row 1: Trend line + Profit Pie ─────────────────────────────── */}
+      <div className="charts-row">
+        <div className="chart-card chart-wide">
+          <h3>📈 Sales & Profit Trends (Last 30 Days)</h3>
+          {hasSalesTrend ? (
+            <Line
+              data={trendData}
+              options={{
+                ...chartOptions(),
+                scales: {
+                  y: { beginAtZero: true, ticks: { callback: v => `Rs ${v}` } }
+                }
+              }}
+            />
+          ) : (
+            <div className="no-data">No transaction data for the last 30 days yet.</div>
+          )}
         </div>
 
-        <div className="chart-container">
-          <h3>Top 5 Selling Products</h3>
-          <Bar data={topProductsData} options={{ responsive: true }} />
+        <div className="chart-card chart-narrow">
+          <h3>🥧 Revenue Breakdown</h3>
+          {hasProfitData ? (
+            <Pie
+              data={profitPieData}
+              options={{
+                ...pieOptions,
+                plugins: {
+                  ...pieOptions.plugins,
+                  tooltip: {
+                    callbacks: {
+                      label: (ctx) => ` ${ctx.label}: Rs ${(ctx.raw || 0).toFixed(2)}`
+                    }
+                  }
+                }
+              }}
+            />
+          ) : (
+            <div className="no-data">No sales recorded yet. Make a sale to see the profit breakdown.</div>
+          )}
         </div>
       </div>
 
-      {/* Sales by Category */}
-      <div className="category-section">
-        <h3>Sales by Category</h3>
-        <div className="category-grid">
-          {dashboardData.salesByCategory?.map((cat, idx) => (
-            <div key={idx} className="category-card">
-              <h4>{cat._id}</h4>
-              <p>Products: {cat.count}</p>
-              <p>Total Quantity: {cat.totalQuantity}</p>
-            </div>
-          ))}
+      {/* ── Row 2: Top Products Bar + Category Doughnut ─────────────────── */}
+      <div className="charts-row">
+        <div className="chart-card chart-wide">
+          <h3>🏅 Top Products — Revenue vs Profit</h3>
+          {hasTopProducts ? (
+            <Bar
+              data={topProductsRevenueData}
+              options={{
+                ...chartOptions(),
+                scales: {
+                  y: { beginAtZero: true, ticks: { callback: v => `Rs ${v}` } }
+                }
+              }}
+            />
+          ) : (
+            <div className="no-data">No sales data yet. Sell products to see top performers.</div>
+          )}
+        </div>
+
+        <div className="chart-card chart-narrow">
+          <h3>🍩 Products by Category</h3>
+          {hasCategories ? (
+            <Doughnut
+              data={categoryData}
+              options={{
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                  legend: { position: 'right' },
+                  tooltip: {
+                    callbacks: {
+                      label: (ctx) => ` ${ctx.label}: ${ctx.raw} products`
+                    }
+                  }
+                }
+              }}
+            />
+          ) : (
+            <div className="no-data">No categories found. Add products with categories to see this chart.</div>
+          )}
         </div>
       </div>
 
-      {/* Low Stock Alerts */}
-      {dashboardData.lowStockProducts?.length > 0 && (
+      {/* ── Row 3: Top 5 by Units Sold ──────────────────────────────────── */}
+      {hasTopProducts && (
+        <div className="charts-row">
+          <div className="chart-card" style={{ flex: 1 }}>
+            <h3>📦 Top 5 Best-Selling Products (Units)</h3>
+            <Bar
+              data={topProductsData}
+              options={{
+                ...chartOptions(),
+                indexAxis: 'y',
+                plugins: { legend: { display: false } },
+                scales: {
+                  x: { beginAtZero: true, ticks: { callback: v => `${v} units` } }
+                }
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* ── Low Stock Alerts ────────────────────────────────────────────── */}
+      {(dashboardData?.lowStockProducts || []).length > 0 && (
         <div className="alerts-section">
-          <h3>Low Stock Alerts</h3>
+          <h3>⚠️ Low Stock Alerts</h3>
           <div className="alerts-list">
             {dashboardData.lowStockProducts.map((product) => (
               <div key={product._id} className="alert-item">
@@ -161,8 +400,10 @@ const Analytics = ({ shopId }) => {
                 <div className="alert-content">
                   <p><strong>{product.name}</strong></p>
                   <p>
-                    Stock: {product.currentStock ?? product.stockQuantity ?? product.stockInUnits ?? 0}
-                    {' '} (Alert Level: {product.lowStockAlert ?? 0})
+                    Stock: <strong style={{ color: '#e17055' }}>
+                      {product.currentStock ?? product.stockQuantity ?? product.stockInUnits ?? 0}
+                    </strong>
+                    {' '}(Alert Level: {product.lowStockAlert ?? 0})
                   </p>
                 </div>
               </div>
@@ -170,10 +411,6 @@ const Analytics = ({ shopId }) => {
           </div>
         </div>
       )}
-
-      <button onClick={fetchAnalyticsData} className="btn-refresh">
-        Refresh Data
-      </button>
     </div>
   );
 };

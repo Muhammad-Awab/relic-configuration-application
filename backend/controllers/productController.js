@@ -70,6 +70,7 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       name: body.name,
       category: body.category,
       brand: body.brand || null,
+      barcode: body.barcode || null,
       description: body.description || '',
       variants: Array.isArray(body.variants) ? body.variants : [],
       defaultUnit: body.defaultUnit || 'piece',
@@ -129,6 +130,7 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       shop: shopId,
       name: body.name,
       category: body.category || null,
+      barcode: body.barcode || null,
       ingredients: normalizedIngredients,
       sellingPrice: body.sellingPrice,
       wastePercentage: body.wastePercentage ?? 0,
@@ -212,9 +214,34 @@ exports.getAllProducts = async (req, res) => {
     const filter = { shop };
     if (category) filter.category = category;
 
-    const products = await Model.find(filter)
+    let products = await Model.find(filter)
       .populate('shop', 'name')
       .sort({ createdAt: -1 });
+
+    // Populate raw materials for recipe products
+    if (shopDoc.businessType === 'recipe') {
+      products = await Promise.all(
+        products.map(async (product) => {
+          if (product.ingredients && product.ingredients.length > 0) {
+            const enrichedIngredients = [];
+            for (const ing of product.ingredients) {
+              const rawMaterial = await RawMaterial.findById(ing.rawMaterialId).lean();
+              enrichedIngredients.push({
+                rawMaterialId: ing.rawMaterialId,
+                qty: ing.qty,
+                rawMaterialName: rawMaterial?.name || '',
+                unit: rawMaterial?.unit || 'kg',
+                costPerUnit: rawMaterial?.costPerUnit || 0
+              });
+            }
+            const productObj = product.toObject();
+            productObj.ingredients = enrichedIngredients;
+            return productObj;
+          }
+          return product.toObject();
+        })
+      );
+    }
 
     res.status(200).json({
       count: products.length,
@@ -232,14 +259,35 @@ exports.getProduct = async (req, res) => {
 
     const models = [Product, Clothing, RecipeProduct, WholesaleProduct];
     let found = null;
+    let foundModel = null;
 
     for (const Model of models) {
       found = await Model.findById(productId).populate('shop', 'name businessType');
-      if (found) break;
+      if (found) {
+        foundModel = Model;
+        break;
+      }
     }
 
     if (!found) {
       return res.status(404).json({ message: 'Product not found' });
+    }
+
+    // Populate raw materials for recipe products
+    if (foundModel === RecipeProduct && found.ingredients && found.ingredients.length > 0) {
+      const enrichedIngredients = [];
+      for (const ing of found.ingredients) {
+        const rawMaterial = await RawMaterial.findById(ing.rawMaterialId).lean();
+        enrichedIngredients.push({
+          rawMaterialId: ing.rawMaterialId,
+          qty: ing.qty,
+          rawMaterialName: rawMaterial?.name || '',
+          unit: rawMaterial?.unit || 'kg',
+          costPerUnit: rawMaterial?.costPerUnit || 0
+        });
+      }
+      found = found.toObject();
+      found.ingredients = enrichedIngredients;
     }
 
     res.status(200).json({ product: found });
@@ -280,7 +328,12 @@ exports.updateProduct = async (req, res) => {
       { isUpdate: true }
     );
 
-    const product = await Model.findByIdAndUpdate(productId, payload, {
+    // IMPORTANT: Never overwrite purchaseHistory via the edit form.
+    // purchaseHistory is managed only by the dedicated addPurchase method.
+    // Allowing it in updates was causing costPrice drift on every edit-save cycle.
+    delete payload.purchaseHistory;
+
+    const product = await Model.findByIdAndUpdate(productId, { $set: payload }, {
       new: true,
       runValidators: true
     });
@@ -290,6 +343,7 @@ exports.updateProduct = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
 
 // Delete product
 exports.deleteProduct = async (req, res) => {
