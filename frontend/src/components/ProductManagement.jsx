@@ -404,7 +404,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
       <div className="header">
         <div>
-          <h2>📦 Product Management</h2>
+          <h2>Product Management</h2>
           {businessType && (
             <p style={{ color: '#666', marginTop: '5px', fontSize: '14px' }}>
               {businessTypeConfig.label} • {businessTypeConfig.description}
@@ -412,7 +412,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
           )}
         </div>
         <button onClick={() => setShowForm(!showForm)} className="btn-primary">
-          {showForm ? '❌ Cancel' : '➕ Add Product'}
+          {showForm ? 'Cancel' : 'Add Product'}
         </button>
       </div>
 
@@ -421,7 +421,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       {showForm && (
         <form onSubmit={handleSubmit} className="product-form">
           <div className="form-section">
-            <h3>📋 Basic Information</h3>
+            <h3>Basic Information</h3>
             <div className="form-row">
               {getFieldsBySection(businessType, 'basicInfo').map((field) => (
                 <div key={field.name} className="form-group">
@@ -434,7 +434,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
           {getFieldsBySection(businessType, 'inventory').length > 0 && (
             <div className="form-section">
-              <h3>📊 Inventory</h3>
+              <h3>Inventory</h3>
               <div className="form-row">
                 {getFieldsBySection(businessType, 'inventory').map((field) => (
                   <div key={field.name} className="form-group">
@@ -448,7 +448,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
           {businessType === 'clothing' && (
             <div className="form-section">
-              <h3>👕 Variants</h3>
+              <h3>Variants</h3>
               <button type="button" className="btn-secondary" onClick={addVariant}>
                 Add Variant
               </button>
@@ -536,7 +536,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
           {businessType === 'recipe' && (
             <div className="form-section">
-              <h3>🥘 Ingredients</h3>
+              <h3>Ingredients</h3>
               <button type="button" className="btn-secondary" onClick={addIngredient}>
                 Add Ingredient
               </button>
@@ -606,7 +606,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
           )}
 
           <div className="form-section">
-            <h3>💰 Pricing</h3>
+            <h3>Pricing</h3>
             <div className="form-row">
               {getFieldsBySection(businessType, 'pricing').map((field) => (
                 <div key={field.name} className="form-group">
@@ -619,7 +619,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
           {businessType === 'wholesale' && (
             <div className="form-section">
-              <h3>📦 Wholesale Tiers</h3>
+              <h3>Wholesale Tiers</h3>
               <button type="button" className="btn-secondary" onClick={addTier}>
                 Add Tier
               </button>
@@ -660,7 +660,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
           {getFieldsBySection(businessType, 'additional').length > 0 && (
             <div className="form-section">
-              <h3>📝 Additional Information</h3>
+              <h3>Additional Information</h3>
               <div className="form-row">
                 {getFieldsBySection(businessType, 'additional').map((field) => (
                   <div key={field.name} className="form-group">
@@ -674,7 +674,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
           <div className="form-actions">
             <button type="submit" disabled={loading} className="btn-primary">
-              {loading ? '⏳ Saving...' : '✅ Save Product'}
+              {loading ? 'Saving...' : 'Save Product'}
             </button>
             <button
               type="button"
@@ -692,7 +692,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       )}
 
       <div className="products-table">
-        <h3>📋 Products List</h3>
+        <h3>Products List</h3>
         {products.length === 0 ? (
           <p style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
             No products found. Click "Add Product" to get started.
@@ -721,14 +721,14 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
                       className="btn-secondary"
                       style={{ fontSize: '12px', padding: '5px 10px', marginRight: '6px' }}
                     >
-                      ✏️ Edit
+                      Edit
                     </button>
                     <button
                       onClick={() => handleDelete(product._id)}
                       className="btn-danger"
                       style={{ fontSize: '12px', padding: '5px 10px' }}
                     >
-                      🗑️ Delete
+                      Delete
                     </button>
                   </td>
                 </tr>

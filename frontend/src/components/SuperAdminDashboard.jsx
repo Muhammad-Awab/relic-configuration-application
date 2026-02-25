@@ -92,7 +92,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
 
       setToast({
         type: 'success',
-        message: `✅ Shop created successfully! Admin user created for ${newShopData.ownerEmail}`
+        message: `Shop created successfully! Admin user created for ${newShopData.ownerEmail}`
       });
 
       // Reset form
@@ -111,9 +111,9 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
       console.error('Failed to create shop:', error);
 
       if (error.response?.data?.message?.includes('already exists')) {
-        setToast({ type: 'error', message: '❌ Email already registered. Please use a different email.' });
+        setToast({ type: 'error', message: 'Email already registered. Please use a different email.' });
       } else {
-        setToast({ type: 'error', message: error.response?.data?.message || '❌ Failed to create shop. Please try again.' });
+        setToast({ type: 'error', message: error.response?.data?.message || 'Failed to create shop. Please try again.' });
       }
     } finally {
       setLoading(false);
@@ -292,7 +292,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
 
               {showNewShopForm && (
                 <form onSubmit={handleCreateShop} className="shop-form">
-                  <h3>🏪 Business Type Selection</h3>
+                  <h3>Business Type Selection</h3>
                   <div className="form-group" style={{ marginBottom: '20px' }}>
                     <label>Business Type * (Required)</label>
                     <select
@@ -302,10 +302,10 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                       style={{ width: '100%', padding: '10px', fontSize: '16px' }}
                     >
                       <option value="">-- Select Business Type --</option>
-                      <option value="product">🛍️ Product-Based (General Store, Pharmacy)</option>
-                      <option value="clothing">👕 Clothing (Variant-Based)</option>
-                      <option value="recipe">🍔 Recipe-Based (Restaurant, Bakery)</option>
-                      <option value="wholesale">📦 Wholesale (Distributor, Warehouse)</option>
+                      <option value="product">Product-Based (General Store, Pharmacy)</option>
+                      <option value="clothing">Clothing (Variant-Based)</option>
+                      <option value="recipe">Recipe-Based (Restaurant, Bakery)</option>
+                      <option value="wholesale">Wholesale (Distributor, Warehouse)</option>
                     </select>
                     <small style={{ color: '#666', marginTop: '5px', display: 'block' }}>
                       This determines which features are enabled for your shop
@@ -314,7 +314,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
 
                   <hr style={{ margin: '20px 0' }} />
 
-                  <h3>📋 Shop Details</h3>
+                  <h3>Shop Details</h3>
                   <div className="form-row">
                     <div className="form-group">
                       <label>Shop Name *</label>
@@ -392,7 +392,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
 
                   <hr style={{ margin: '20px 0' }} />
 
-                  <h3>👤 Shop Owner Details</h3>
+                  <h3>Shop Owner Details</h3>
                   <div className="form-row">
                     <div className="form-group">
                       <label>Owner Name *</label>
@@ -441,7 +441,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
 
                   <div style={{ marginTop: '20px', display: 'flex', gap: '10px' }}>
                     <button type="submit" className="btn-primary">
-                      ✅ Create Shop with Business Type
+                      Create Shop with Business Type
                     </button>
                     <button
                       type="button"
@@ -463,7 +463,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                       {shop.businessType && (
                         <div style={{
                           display: 'inline-block',
-                          backgroundColor: '#667eea',
+                          backgroundColor: '#36454f',
                           color: 'white',
                           padding: '5px 10px',
                           borderRadius: '5px',
@@ -471,7 +471,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                           fontWeight: 'bold',
                           marginTop: '5px'
                         }}>
-                          📊 {shop.businessType?.toUpperCase()}
+                          {shop.businessType?.toUpperCase()}
                         </div>
                       )}
                     </div>
@@ -488,11 +488,11 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                       {shop.enabledFeatures && (
                         <p><strong>Features:</strong>
                           <div style={{ marginTop: '5px', fontSize: '12px' }}>
-                            {shop.enabledFeatures.products && <span style={{ marginRight: '10px' }}>📦 Products</span>}
-                            {shop.enabledFeatures.ingredients && <span style={{ marginRight: '10px' }}>🥘 Ingredients</span>}
-                            {shop.enabledFeatures.recipes && <span style={{ marginRight: '10px' }}>📋 Recipes</span>}
-                            {shop.enabledFeatures.services && <span style={{ marginRight: '10px' }}>✨ Services</span>}
-                            {shop.enabledFeatures.expenseTracking && <span style={{ marginRight: '10px' }}>💰 Expenses</span>}
+                            {shop.enabledFeatures.products && <span style={{ marginRight: '10px' }}>Products</span>}
+                            {shop.enabledFeatures.ingredients && <span style={{ marginRight: '10px' }}>Ingredients</span>}
+                            {shop.enabledFeatures.recipes && <span style={{ marginRight: '10px' }}>Recipes</span>}
+                            {shop.enabledFeatures.services && <span style={{ marginRight: '10px' }}>Services</span>}
+                            {shop.enabledFeatures.expenseTracking && <span style={{ marginRight: '10px' }}>Expenses</span>}
                           </div>
                         </p>
                       )}
@@ -501,9 +501,9 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                       <button
                         onClick={() => handleOpenFeaturesModal(shop)}
                         className="btn-primary"
-                        style={{ background: '#764ba2' }}
+                        style={{ background: '#36454f' }}
                       >
-                        🔧 Features
+                        Features
                       </button>
                       {shop.subscription?.isActive ? (
                         <button
@@ -534,7 +534,7 @@ const SuperAdminDashboard = ({ user, onLogout }) => {
                         style={{ background: '#dc3545', fontWeight: 'bold' }}
                         title="Permanently delete this shop and all associated data"
                       >
-                        🗑️ Delete Permanently
+                        Delete Permanently
                       </button>
                     </div>
                   </div>

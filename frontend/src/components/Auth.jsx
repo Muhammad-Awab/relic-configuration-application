@@ -98,7 +98,7 @@ export const Register = ({ onRegisterSuccess }) => {
   return (
     <div className="register-container">
       <div className="register-box">
-        <h2>Register</h2>
+        <h2>Create Account</h2>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label>Full Name</label>
@@ -111,7 +111,7 @@ export const Register = ({ onRegisterSuccess }) => {
             />
           </div>
           <div className="form-group">
-            <label>Email</label>
+            <label>Email Address</label>
             <input
               type="email"
               name="email"
@@ -132,7 +132,7 @@ export const Register = ({ onRegisterSuccess }) => {
           </div>
           {error && <div className="error-message">{error}</div>}
           <button type="submit" disabled={loading}>
-            {loading ? 'Registering...' : 'Register'}
+            {loading ? 'Creating Account...' : 'Register'}
           </button>
         </form>
       </div>

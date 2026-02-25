@@ -16,7 +16,7 @@ import {
 import { Line, Bar, Pie, Doughnut } from 'react-chartjs-2';
 import './Analytics.css';
 
-// ✅ Register ALL needed Chart.js components including ArcElement for Pie/Doughnut
+// Register ALL needed Chart.js components including ArcElement for Pie/Doughnut
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -31,16 +31,13 @@ ChartJS.register(
 );
 
 const COLORS = {
-  purple: '#667eea',
-  violet: '#764ba2',
-  green: '#48bb78',
-  yellow: '#f6b93b',
-  red: '#e17055',
-  blue: '#0984e3',
-  pink: '#fd79a8',
-  teal: '#00cec9',
-  orange: '#e67e22',
-  gray: '#95a5a6'
+  charcoal1: '#36454f',
+  charcoal2: '#2c3e50',
+  gray1: '#95a5a6',
+  gray2: '#7f8c8d',
+  gray3: '#bdc3c7',
+  lightGray: '#ecf0f1',
+  white: '#ffffff'
 };
 
 const PIE_PALETTE = Object.values(COLORS);
@@ -134,7 +131,7 @@ const Analytics = ({ shopId }) => {
     }
   };
 
-  if (loading) return <div className="analytics-loading">⏳ Loading analytics...</div>;
+  if (loading) return <div className="analytics-loading">Loading analytics...</div>;
   if (error) return <div className="analytics-error">{error} <button onClick={fetchAnalyticsData} className="btn-refresh">Retry</button></div>;
 
   // ── Chart Data ──────────────────────────────────────────────────────────────
@@ -149,8 +146,8 @@ const Analytics = ({ shopId }) => {
       {
         label: 'Sales Revenue',
         data: salesTrends.map(t => t.totalSales || 0),
-        borderColor: COLORS.purple,
-        backgroundColor: 'rgba(102,126,234,0.12)',
+        borderColor: COLORS.charcoal1,
+        backgroundColor: 'rgba(54,69,79,0.12)',
         tension: 0.4,
         fill: true,
         pointRadius: 4,
@@ -159,8 +156,8 @@ const Analytics = ({ shopId }) => {
       {
         label: 'Profit',
         data: salesTrends.map(t => t.totalProfit || 0),
-        borderColor: COLORS.green,
-        backgroundColor: 'rgba(72,187,120,0.12)',
+        borderColor: COLORS.charcoal2,
+        backgroundColor: 'rgba(44,62,80,0.12)',
         tension: 0.4,
         fill: true,
         pointRadius: 4,
@@ -193,7 +190,7 @@ const Analytics = ({ shopId }) => {
           totalCost > 0 ? totalCost : 0,
           profitData.totalSales === 0 ? 1 : 0
         ],
-        backgroundColor: [COLORS.green, COLORS.red, COLORS.gray],
+        backgroundColor: [COLORS.charcoal1, COLORS.gray2, COLORS.gray3],
         borderWidth: 2,
         borderColor: '#fff'
       }
@@ -220,13 +217,13 @@ const Analytics = ({ shopId }) => {
       {
         label: 'Revenue (Rs)',
         data: (dashboardData?.topProducts || []).map(p => +(p.totalAmount || 0).toFixed(2)),
-        backgroundColor: 'rgba(102,126,234,0.8)',
+        backgroundColor: 'rgba(54,69,79,0.8)',
         borderRadius: 4
       },
       {
         label: 'Profit (Rs)',
         data: (dashboardData?.topProducts || []).map(p => +(p.totalProfit || 0).toFixed(2)),
-        backgroundColor: 'rgba(72,187,120,0.8)',
+        backgroundColor: 'rgba(44,62,80,0.8)',
         borderRadius: 4
       }
     ]
@@ -240,14 +237,13 @@ const Analytics = ({ shopId }) => {
   return (
     <div className="analytics-container">
       <div className="analytics-header">
-        <h2>📊 Sales Analytics & Dashboard</h2>
-        <button onClick={fetchAnalyticsData} className="btn-refresh">🔄 Refresh</button>
+        <h2>Sales Analytics & Dashboard</h2>
+        <button onClick={fetchAnalyticsData} className="btn-refresh">Refresh</button>
       </div>
 
       {/* ── KPI Cards ──────────────────────────────────────────────────── */}
       <div className="kpi-grid">
         <div className="kpi-card kpi-blue">
-          <div className="kpi-icon">💰</div>
           <div className="kpi-content">
             <p className="kpi-label">Today's Revenue</p>
             <p className="kpi-value">Rs {profitData.todaySales.toFixed(2)}</p>
@@ -255,7 +251,6 @@ const Analytics = ({ shopId }) => {
           </div>
         </div>
         <div className="kpi-card kpi-green">
-          <div className="kpi-icon">📅</div>
           <div className="kpi-content">
             <p className="kpi-label">This Month's Revenue</p>
             <p className="kpi-value">Rs {profitData.monthlySales.toFixed(2)}</p>
@@ -263,7 +258,7 @@ const Analytics = ({ shopId }) => {
           </div>
         </div>
         <div className="kpi-card kpi-purple">
-          <div className="kpi-icon">🏆</div>
+
           <div className="kpi-content">
             <p className="kpi-label">All-Time Revenue</p>
             <p className="kpi-value">Rs {profitData.totalSales.toFixed(2)}</p>
@@ -271,7 +266,7 @@ const Analytics = ({ shopId }) => {
           </div>
         </div>
         <div className="kpi-card kpi-orange">
-          <div className="kpi-icon">📈</div>
+
           <div className="kpi-content">
             <p className="kpi-label">Profit Margin</p>
             <p className="kpi-value">
@@ -287,7 +282,7 @@ const Analytics = ({ shopId }) => {
       {/* ── Row 1: Trend line + Profit Pie ─────────────────────────────── */}
       <div className="charts-row">
         <div className="chart-card chart-wide">
-          <h3>📈 Sales & Profit Trends (Last 30 Days)</h3>
+          <h3>Sales & Profit Trends (Last 30 Days)</h3>
           {hasSalesTrend ? (
             <Line
               data={trendData}
@@ -304,7 +299,7 @@ const Analytics = ({ shopId }) => {
         </div>
 
         <div className="chart-card chart-narrow">
-          <h3>🥧 Revenue Breakdown</h3>
+          <h3>Revenue Breakdown</h3>
           {hasProfitData ? (
             <Pie
               data={profitPieData}
@@ -329,7 +324,7 @@ const Analytics = ({ shopId }) => {
       {/* ── Row 2: Top Products Bar + Category Doughnut ─────────────────── */}
       <div className="charts-row">
         <div className="chart-card chart-wide">
-          <h3>🏅 Top Products — Revenue vs Profit</h3>
+          <h3>Top Products — Revenue vs Profit</h3>
           {hasTopProducts ? (
             <Bar
               data={topProductsRevenueData}
@@ -346,7 +341,7 @@ const Analytics = ({ shopId }) => {
         </div>
 
         <div className="chart-card chart-narrow">
-          <h3>🍩 Products by Category</h3>
+          <h3>Products by Category</h3>
           {hasCategories ? (
             <Doughnut
               data={categoryData}
@@ -373,7 +368,7 @@ const Analytics = ({ shopId }) => {
       {hasTopProducts && (
         <div className="charts-row">
           <div className="chart-card" style={{ flex: 1 }}>
-            <h3>📦 Top 5 Best-Selling Products (Units)</h3>
+            <h3>Top 5 Best-Selling Products (Units)</h3>
             <Bar
               data={topProductsData}
               options={{
@@ -392,15 +387,15 @@ const Analytics = ({ shopId }) => {
       {/* ── Low Stock Alerts ────────────────────────────────────────────── */}
       {(dashboardData?.lowStockProducts || []).length > 0 && (
         <div className="alerts-section">
-          <h3>⚠️ Low Stock Alerts</h3>
+          <h3>Low Stock Alerts</h3>
           <div className="alerts-list">
             {dashboardData.lowStockProducts.map((product) => (
               <div key={product._id} className="alert-item">
-                <span className="alert-icon">⚠️</span>
+                <span className="alert-icon"></span>
                 <div className="alert-content">
                   <p><strong>{product.name}</strong></p>
                   <p>
-                    Stock: <strong style={{ color: '#e17055' }}>
+                    Stock: <strong style={{ color: '#36454f' }}>
                       {product.currentStock ?? product.stockQuantity ?? product.stockInUnits ?? 0}
                     </strong>
                     {' '}(Alert Level: {product.lowStockAlert ?? 0})

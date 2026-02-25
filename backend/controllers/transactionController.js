@@ -215,13 +215,16 @@ exports.getTodayProfit = async (req, res) => {
       return res.status(400).json({ message: 'Shop is required' });
     }
 
+    const mongoose = require('mongoose');
+    const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
+
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
     const transactions = await Transaction.find({
-      shop,
+      shop: shopId,
       date: { $gte: startOfDay, $lte: endOfDay }
     });
 
@@ -249,6 +252,9 @@ exports.getMonthlyProfit = async (req, res) => {
       return res.status(400).json({ message: 'Shop is required' });
     }
 
+    const mongoose = require('mongoose');
+    const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
+
     const currentDate = new Date();
     const monthValue = month ? parseInt(month) - 1 : currentDate.getMonth();
     const yearValue = year ? parseInt(year) : currentDate.getFullYear();
@@ -257,7 +263,7 @@ exports.getMonthlyProfit = async (req, res) => {
     const endOfMonth = new Date(yearValue, monthValue + 1, 0, 23, 59, 59, 999);
 
     const transactions = await Transaction.find({
-      shop,
+      shop: shopId,
       date: { $gte: startOfMonth, $lte: endOfMonth }
     });
 
@@ -285,7 +291,10 @@ exports.getTotalProfit = async (req, res) => {
       return res.status(400).json({ message: 'Shop is required' });
     }
 
-    const transactions = await Transaction.find({ shop });
+    const mongoose = require('mongoose');
+    const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
+
+    const transactions = await Transaction.find({ shop: shopId });
 
     const totalAmount = transactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
     const totalProfit = transactions.reduce((sum, t) => sum + (t.totalProfit || 0), 0);

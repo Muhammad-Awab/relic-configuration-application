@@ -14,7 +14,7 @@ ChartJS.register(
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-const COLORS = ['#667eea', '#48bb78', '#f6b93b', '#e17055', '#764ba2', '#0984e3', '#fd79a8', '#00cec9', '#e67e22', '#95a5a6'];
+const COLORS = ['#36454f', '#2c3e50', '#95a5a6', '#7f8c8d', '#bdc3c7', '#ecf0f1', '#34495e', '#606060', '#5d6d7b', '#48525f'];
 
 const fmtSecs = (s) => {
     if (s < 60) return `${s}s`;
@@ -23,8 +23,8 @@ const fmtSecs = (s) => {
 };
 
 const MODULE_ICONS = {
-    products: '📦', analytics: '📊', transactions: '💳',
-    shopkeepers: '👥', overview: '🏠', pos: '🛒', settings: '⚙️'
+    products: 'Prod', analytics: 'Anl', transactions: 'Trans',
+    shopkeepers: 'Shop', overview: 'Main', pos: 'POS', settings: 'Set'
 };
 
 const SuperAdminAnalytics = () => {
@@ -58,8 +58,8 @@ const SuperAdminAnalytics = () => {
         }
     };
 
-    if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#667eea' }}>⏳ Loading system analytics...</div>;
-    if (error) return <div style={{ padding: 40, textAlign: 'center', color: '#e17055' }}>{error} <button onClick={loadAll} style={{ marginLeft: 10, padding: '6px 14px', cursor: 'pointer' }}>Retry</button></div>;
+    if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#36454f' }}>Loading system analytics...</div>;
+    if (error) return <div style={{ padding: 40, textAlign: 'center', color: '#36454f' }}>{error} <button onClick={loadAll} style={{ marginLeft: 10, padding: '6px 14px', cursor: 'pointer' }}>Retry</button></div>;
 
     // ── Shops Over Time Line Chart ──────────────────────────────────────
     const timeLabels = (sysData?.shopsOverTime || []).map(
@@ -70,8 +70,8 @@ const SuperAdminAnalytics = () => {
         datasets: [{
             label: 'Shops Created',
             data: (sysData?.shopsOverTime || []).map(d => d.count),
-            borderColor: '#667eea',
-            backgroundColor: 'rgba(102,126,234,0.15)',
+            borderColor: '#36454f',
+            backgroundColor: 'rgba(54,69,79,0.15)',
             tension: 0.4,
             fill: true,
             pointRadius: 5,
@@ -97,7 +97,7 @@ const SuperAdminAnalytics = () => {
         labels: statusLabels,
         datasets: [{
             data: (sysData?.shopStatusSummary || []).map(s => s.count),
-            backgroundColor: ['#48bb78', '#e17055'],
+            backgroundColor: ['#36454f', '#95a5a6'],
             borderWidth: 2,
             borderColor: '#fff'
         }]
@@ -122,42 +122,42 @@ const SuperAdminAnalytics = () => {
     return (
         <div style={{ padding: 20, background: '#f0f2f5', minHeight: '100%' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-                <h2 style={{ margin: 0, color: '#2d3748', fontSize: 22, fontWeight: 700 }}>🌐 System Analytics</h2>
+                <h2 style={{ margin: 0, color: '#2d3748', fontSize: 22, fontWeight: 700 }}>System Analytics</h2>
                 <div style={{ display: 'flex', gap: 8 }}>
                     <button
                         onClick={() => setActiveView('shops')}
                         style={{
                             padding: '8px 18px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 600,
-                            background: activeView === 'shops' ? 'linear-gradient(135deg,#667eea,#764ba2)' : '#e2e8f0',
+                            background: activeView === 'shops' ? 'linear-gradient(135deg,#36454f,#2c3e50)' : '#e2e8f0',
                             color: activeView === 'shops' ? 'white' : '#4a5568'
                         }}
-                    >🏪 Shop Analytics</button>
+                    >Shop Analytics</button>
                     <button
                         onClick={() => setActiveView('activity')}
                         style={{
                             padding: '8px 18px', borderRadius: 8, border: 'none', cursor: 'pointer', fontWeight: 600,
-                            background: activeView === 'activity' ? 'linear-gradient(135deg,#667eea,#764ba2)' : '#e2e8f0',
+                            background: activeView === 'activity' ? 'linear-gradient(135deg,#36454f,#2c3e50)' : '#e2e8f0',
                             color: activeView === 'activity' ? 'white' : '#4a5568'
                         }}
-                    >⏱️ Activity Tracker</button>
-                    <button onClick={loadAll} style={{ padding: '8px 18px', borderRadius: 8, border: 'none', cursor: 'pointer', background: '#48bb78', color: 'white', fontWeight: 600 }}>🔄</button>
+                    >Activity Tracker</button>
+                    <button onClick={loadAll} style={{ padding: '8px 18px', borderRadius: 8, border: 'none', cursor: 'pointer', background: '#36454f', color: 'white', fontWeight: 600 }}>Refresh</button>
                 </div>
             </div>
 
             {/* ── Summary KPIs ─────────────────────────────────────────────── */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 14, marginBottom: 24 }}>
                 {[
-                    { label: 'Total Shops', value: summary.totalShops ?? 0, icon: '🏪', color: '#667eea' },
-                    { label: 'Total Admins', value: summary.totalAdmins ?? 0, icon: '👔', color: '#764ba2' },
-                    { label: 'Shopkeepers', value: summary.totalShopkeepers ?? 0, icon: '🛒', color: '#48bb78' },
-                    { label: 'Business Types', value: (sysData?.businessTypeDistribution || []).length, icon: '📊', color: '#f6b93b' }
+                    { label: 'Total Shops', value: summary.totalShops ?? 0, icon: '', color: '#36454f' },
+                    { label: 'Total Admins', value: summary.totalAdmins ?? 0, icon: '', color: '#2c3e50' },
+                    { label: 'Shopkeepers', value: summary.totalShopkeepers ?? 0, icon: '', color: '#95a5a6' },
+                    { label: 'Business Types', value: (sysData?.businessTypeDistribution || []).length, icon: '', color: '#7f8c8d' }
                 ].map(card => (
                     <div key={card.label} style={{
                         background: 'white', borderRadius: 12, padding: '16px 20px',
                         borderLeft: `5px solid ${card.color}`, boxShadow: '0 2px 10px rgba(0,0,0,0.07)',
                         display: 'flex', alignItems: 'center', gap: 14
                     }}>
-                        <span style={{ fontSize: 28 }}>{card.icon}</span>
+                        {card.icon && <span style={{ fontSize: 28 }}>{card.icon}</span>}
                         <div>
                             <p style={{ margin: 0, fontSize: 12, color: '#718096', textTransform: 'uppercase', letterSpacing: 0.4 }}>{card.label}</p>
                             <p style={{ margin: 0, fontSize: 26, fontWeight: 700, color: '#2d3748' }}>{card.value}</p>
@@ -172,7 +172,7 @@ const SuperAdminAnalytics = () => {
                     {/* Shops over time */}
                     <div style={{ background: 'white', borderRadius: 12, padding: 20, boxShadow: '0 2px 10px rgba(0,0,0,0.07)', marginBottom: 20 }}>
                         <h3 style={{ margin: '0 0 16px 0', color: '#2d3748', fontSize: 15, fontWeight: 600, borderBottom: '2px solid #f0f2f5', paddingBottom: 10 }}>
-                            📈 Shops Created Over Time
+                            Shops Created Over Time
                         </h3>
                         {timeLabels.length > 0 ? (
                             <Line
@@ -197,7 +197,7 @@ const SuperAdminAnalytics = () => {
                     <div style={{ display: 'flex', gap: 20, flexWrap: 'wrap', marginBottom: 20 }}>
                         <div style={{ background: 'white', borderRadius: 12, padding: 20, flex: 1, minWidth: 260, boxShadow: '0 2px 10px rgba(0,0,0,0.07)' }}>
                             <h3 style={{ margin: '0 0 16px 0', color: '#2d3748', fontSize: 15, fontWeight: 600, borderBottom: '2px solid #f0f2f5', paddingBottom: 10 }}>
-                                🏷️ Business Types
+                                Business Types
                             </h3>
                             {bizTypeLabels.length > 0 ? (
                                 <Pie
@@ -218,7 +218,7 @@ const SuperAdminAnalytics = () => {
 
                         <div style={{ background: 'white', borderRadius: 12, padding: 20, flex: 1, minWidth: 260, boxShadow: '0 2px 10px rgba(0,0,0,0.07)' }}>
                             <h3 style={{ margin: '0 0 16px 0', color: '#2d3748', fontSize: 15, fontWeight: 600, borderBottom: '2px solid #f0f2f5', paddingBottom: 10 }}>
-                                🟢 Shop Status
+                                Shop Status
                             </h3>
                             {statusLabels.length > 0 ? (
                                 <Doughnut
@@ -247,7 +247,7 @@ const SuperAdminAnalytics = () => {
                     {moduleLabels.length > 0 && (
                         <div style={{ background: 'white', borderRadius: 12, padding: 20, boxShadow: '0 2px 10px rgba(0,0,0,0.07)', marginBottom: 20 }}>
                             <h3 style={{ margin: '0 0 16px 0', color: '#2d3748', fontSize: 15, fontWeight: 600, borderBottom: '2px solid #f0f2f5', paddingBottom: 10 }}>
-                                📊 Most Used Features (Total Time)
+                                Most Used Features (Total Time)
                             </h3>
                             <Bar
                                 data={moduleBar}
@@ -285,13 +285,13 @@ const SuperAdminAnalytics = () => {
                                             <td style={{ padding: '10px 14px' }}>
                                                 <span style={{
                                                     padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 600,
-                                                    background: u.role === 'admin' ? '#ebf4ff' : '#f0fff4',
-                                                    color: u.role === 'admin' ? '#3182ce' : '#38a169'
+                                                    background: u.role === 'admin' ? '#f8f9fa' : '#ecf0f1',
+                                                    color: u.role === 'admin' ? '#36454f' : '#2c3e50'
                                                 }}>
                                                     {u.role || 'N/A'}
                                                 </span>
                                             </td>
-                                            <td style={{ padding: '10px 14px', color: '#667eea', fontWeight: 600 }}>{fmtSecs(u.totalSeconds || 0)}</td>
+                                            <td style={{ padding: '10px 14px', color: '#36454f', fontWeight: 600 }}>{fmtSecs(u.totalSeconds || 0)}</td>
                                             <td style={{ padding: '10px 14px', color: '#4a5568' }}>{u.totalVisits || 0}</td>
                                         </tr>
                                     ))}
@@ -323,11 +323,11 @@ const SuperAdminAnalytics = () => {
                                         <tr key={i} style={{ borderBottom: '1px solid #f0f2f5' }}>
                                             <td style={{ padding: '9px 14px', color: '#2d3748', fontWeight: 500 }}>{a.userName || 'N/A'}</td>
                                             <td style={{ padding: '9px 14px' }}>
-                                                <span style={{ padding: '3px 10px', borderRadius: 20, background: '#ebf4ff', color: '#3182ce', fontSize: 12, fontWeight: 600 }}>
+                                                <span style={{ padding: '3px 10px', borderRadius: 20, background: '#f8f9fa', color: '#36454f', fontSize: 12, fontWeight: 600 }}>
                                                     {MODULE_ICONS[a.module] || '📌'} {a.module}
                                                 </span>
                                             </td>
-                                            <td style={{ padding: '9px 14px', color: '#667eea', fontWeight: 600 }}>{fmtSecs(a.totalSeconds || 0)}</td>
+                                            <td style={{ padding: '9px 14px', color: '#36454f', fontWeight: 600 }}>{fmtSecs(a.totalSeconds || 0)}</td>
                                             <td style={{ padding: '9px 14px', color: '#4a5568' }}>{a.visits}</td>
                                         </tr>
                                     ))}

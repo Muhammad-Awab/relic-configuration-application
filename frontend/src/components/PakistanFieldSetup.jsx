@@ -25,7 +25,7 @@ const PakistanFieldSetup = () => {
         }
       );
       setFields(response.data.templateFields || []);
-      setMessage('✅ فیلڈز لوڈ ہو گئے');
+      setMessage('فیلڈز لوڈ ہو گئے');
       setTimeout(() => setMessage(''), 2000);
     } catch (error) {
       console.log('Creating default template...');
@@ -63,11 +63,11 @@ const PakistanFieldSetup = () => {
         );
       }
 
-      setMessage(`✅ ${fieldsToAdd.length} فیلڈز شامل ہو گئے`);
+      setMessage(`${fieldsToAdd.length} فیلڈز شامل ہو گئے`);
       fetchFieldsFromTemplate();
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
-      setMessage(`❌ خرابی: ${error.response?.data?.message || error.message}`);
+      setMessage(`خرابی: ${error.response?.data?.message || error.message}`);
     } finally {
       setLoading(false);
     }
@@ -86,7 +86,7 @@ const PakistanFieldSetup = () => {
         );
       }
       setFields([]);
-      setMessage('✅ تمام فیلڈز ہٹا دیے گئے');
+      setMessage('تمام فیلڈز ہٹا دیے گئے');
       setTimeout(() => setMessage(''), 3000);
     } catch (error) {
       setMessage(`خرابی: ${error.response?.data?.message}`);
@@ -96,13 +96,13 @@ const PakistanFieldSetup = () => {
   };
 
   const businessTypeOptions = {
-    product: { urdu: '🏪 دکان', english: 'Retail Store' },
-    recipe: { urdu: '🥘 بیکری', english: 'Bakery' },
-    service: { urdu: '✂️ سیلون', english: 'Salon' },
-    pharmacy: { urdu: '💊 دواخانہ', english: 'Pharmacy' },
-    tailor: { urdu: '👔 درزی', english: 'Tailor' },
-    rental: { urdu: '🚗 کرائہ', english: 'Rental' },
-    wholesale: { urdu: '📦 تھوک', english: 'Wholesale' }
+    product: { urdu: 'دکان', english: 'Retail Store' },
+    recipe: { urdu: 'بیکری', english: 'Bakery' },
+    service: { urdu: 'سیلون', english: 'Salon' },
+    pharmacy: { urdu: 'دواخانہ', english: 'Pharmacy' },
+    tailor: { urdu: 'درزی', english: 'Tailor' },
+    rental: { urdu: 'کرائہ', english: 'Rental' },
+    wholesale: { urdu: 'تھوک', english: 'Wholesale' }
   };
 
   return (
@@ -122,12 +122,12 @@ const PakistanFieldSetup = () => {
               onClick={() => setBusinessType(key)}
               style={{
                 padding: '10px 15px',
-                border: businessType === key ? '2px solid #667eea' : '1px solid #ddd',
-                background: businessType === key ? '#f0f4ff' : '#fff',
+                border: businessType === key ? '2px solid #36454f' : '1px solid #ddd',
+                background: businessType === key ? '#f8f9fa' : '#fff',
                 borderRadius: '5px',
                 cursor: 'pointer',
                 fontWeight: businessType === key ? 'bold' : 'normal',
-                color: businessType === key ? '#667eea' : '#333',
+                color: businessType === key ? '#36454f' : '#333',
                 transition: 'all 0.3s'
               }}
             >
@@ -158,9 +158,9 @@ const PakistanFieldSetup = () => {
           padding: '10px 15px',
           marginBottom: '15px',
           borderRadius: '5px',
-          background: message.includes('❌') ? '#fee' : '#efe',
-          border: `1px solid ${message.includes('❌') ? '#fcc' : '#cfc'}`,
-          color: message.includes('❌') ? '#c33' : '#3a3'
+          background: message.includes('خرابی') ? '#fee' : '#efe',
+          border: `1px solid ${message.includes('خرابی') ? '#fcc' : '#cfc'}`,
+          color: message.includes('خرابی') ? '#c33' : '#3a3'
         }}>
           {message}
         </div>
@@ -173,7 +173,7 @@ const PakistanFieldSetup = () => {
           disabled={loading}
           style={{
             padding: '10px 20px',
-            background: '#667eea',
+            background: '#36454f',
             color: 'white',
             border: 'none',
             borderRadius: '5px',
@@ -182,7 +182,7 @@ const PakistanFieldSetup = () => {
             opacity: loading ? 0.6 : 1
           }}
         >
-          {loading ? '⏳ شامل ہو رہے ہیں...' : '✅ فیلڈز شامل کریں / Add Fields'}
+          {loading ? 'شامل ہو رہے ہیں...' : 'فیلڈز شامل کریں / Add Fields'}
         </button>
         {fields.length > 0 && (
           <button
@@ -199,7 +199,7 @@ const PakistanFieldSetup = () => {
               opacity: loading ? 0.6 : 1
             }}
           >
-            🗑️ تمام ہٹائیں / Remove All
+            تمام ہٹائیں / Remove All
           </button>
         )}
       </div>

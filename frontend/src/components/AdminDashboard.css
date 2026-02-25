@@ -1,77 +1,92 @@
 .admin-dashboard {
   min-height: 100vh;
-  background: #f5f7fa;
+  background: #f8f9fa;
+  display: flex;
+  flex-direction: column;
 }
 
 .navbar {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, #36454f 0%, #2c3e50 100%);
   color: white;
-  padding: 15px 30px;
+  padding: 16px 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+  flex-wrap: wrap;
+  gap: 16px;
 }
 
 .logo h1 {
   margin: 0;
   font-size: 24px;
+  font-weight: 600;
 }
 
 .user-info {
   display: flex;
-  gap: 20px;
+  gap: 16px;
   align-items: center;
+  color: #ecf0f1;
+  font-size: 14px;
 }
 
 .btn-logout {
   padding: 8px 16px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.15);
   color: white;
-  border: 1px solid white;
-  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 6px;
   cursor: pointer;
   font-size: 14px;
+  transition: background 0.3s ease;
+  font-weight: 500;
+}
+
+.btn-logout:hover {
+  background: rgba(255, 255, 255, 0.25);
 }
 
 .container {
   display: flex;
-  height: calc(100vh - 70px);
+  flex: 1;
+  min-height: calc(100vh - 70px);
 }
 
 .sidebar {
-  width: 250px;
+  width: 260px;
   background: white;
-  border-right: 1px solid #ddd;
-  padding: 20px;
+  border-right: 1px solid #ecf0f1;
+  padding: 24px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
+  overflow-y: auto;
 }
 
 .nav-btn {
-  padding: 12px 15px;
+  padding: 12px 16px;
   background: transparent;
   border: none;
   border-left: 3px solid transparent;
-  border-radius: 5px;
+  border-radius: 8px;
   cursor: pointer;
   text-align: left;
-  color: #666;
-  transition: all 0.3s;
+  color: #7f8c8d;
+  transition: all 0.3s ease;
   font-size: 14px;
   font-weight: 500;
 }
 
 .nav-btn:hover {
   background: #f8f9fa;
-  color: #667eea;
+  color: #36454f;
 }
 
 .nav-btn.active {
-  background: #f0f4ff;
-  color: #667eea;
-  border-left-color: #667eea;
+  background: #ecf0f1;
+  color: #36454f;
+  border-left-color: #36454f;
 }
 
 .main-content {
@@ -82,33 +97,45 @@
 
 .overview-section h2 {
   margin-top: 0;
-  color: #333;
+  color: #2c3e50;
+  font-size: 24px;
+  margin-bottom: 20px;
 }
 
 .shop-info-card {
   background: white;
-  padding: 25px;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  padding: 28px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  border-top: 4px solid #36454f;
 }
 
 .shop-info-card h3 {
   margin-top: 0;
-  color: #667eea;
+  color: #36454f;
+  font-size: 20px;
+  margin-bottom: 16px;
+}
+
+.shop-info-card h4 {
+  color: #2c3e50;
+  margin-top: 20px;
+  margin-bottom: 12px;
 }
 
 .shop-details {
   margin: 20px 0;
-  padding: 15px;
+  padding: 16px;
   background: #f8f9fa;
-  border-radius: 5px;
+  border-radius: 8px;
 }
 
 .detail-row {
   display: flex;
   justify-content: space-between;
-  padding: 8px 0;
-  border-bottom: 1px solid #ddd;
+  padding: 10px 0;
+  border-bottom: 1px solid #ecf0f1;
+  color: #2c3e50;
 }
 
 .detail-row:last-child {
@@ -116,35 +143,175 @@
 }
 
 .detail-row span.active {
-  color: #048b3f;
-  font-weight: bold;
+  color: #36454f;
+  font-weight: 600;
 }
 
 .detail-row span.inactive {
-  color: #e74c3c;
-  font-weight: bold;
+  color: #95a5a6;
+  font-weight: 600;
 }
 
 .features-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 10px;
-  margin-top: 15px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
 }
 
 .feature-item {
-  padding: 10px;
+  padding: 12px;
   background: #f8f9fa;
-  border-radius: 5px;
+  border-radius: 8px;
   text-align: center;
+  border: 1px solid #ecf0f1;
 }
 
 .feature-item span.enabled {
-  color: #048b3f;
-  font-weight: bold;
+  color: #36454f;
+  font-weight: 600;
+  font-size: 13px;
 }
 
 .feature-item span.disabled {
-  color: #e74c3c;
-  font-weight: bold;
+  color: #95a5a6;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.section-header h2 {
+  margin: 0;
+  color: #2c3e50;
+}
+
+/* Responsive Design */
+@media (max-width: 1024px) {
+  .sidebar {
+    width: 220px;
+    padding: 20px 12px;
+  }
+
+  .main-content {
+    padding: 24px;
+  }
+
+  .shop-info-card {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 768px) {
+  .navbar {
+    padding: 14px 16px;
+  }
+
+  .logo h1 {
+    font-size: 20px;
+  }
+
+  .container {
+    flex-direction: column;
+    min-height: auto;
+  }
+
+  .sidebar {
+    width: 100%;
+    flex-direction: row;
+    gap: 4px;
+    padding: 12px;
+    border-right: none;
+    border-bottom: 1px solid #ecf0f1;
+    overflow-x: auto;
+  }
+
+  .nav-btn {
+    padding: 10px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .main-content {
+    padding: 20px;
+  }
+
+  .overview-section h2 {
+    font-size: 20px;
+  }
+
+  .features-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .shop-info-card {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .navbar {
+    padding: 12px;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .logo h1 {
+    font-size: 18px;
+  }
+
+  .user-info {
+    width: 100%;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+
+  .container {
+    min-height: auto;
+  }
+
+  .sidebar {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px;
+    border-bottom: 1px solid #ecf0f1;
+  }
+
+  .nav-btn {
+    width: 100%;
+    padding: 10px 12px;
+  }
+
+  .main-content {
+    padding: 16px;
+  }
+
+  .overview-section h2 {
+    font-size: 18px;
+  }
+
+  .section-header {
+    gap: 10px;
+  }
+
+  .section-header h2 {
+    font-size: 16px;
+  }
+
+  .features-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-row {
+    flex-direction: column;
+    gap: 8px;
+  }
 }

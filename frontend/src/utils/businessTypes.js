@@ -76,11 +76,11 @@ export const getAvailableModules = (businessType) => {
   const features = getFeatureConfig(businessType);
   const modules = [];
 
-  if (features.products) modules.push({ key: 'products', label: 'Products', icon: '📦' });
-  if (features.ingredients) modules.push({ key: 'ingredients', label: 'Ingredients', icon: '🥘' });
-  if (features.recipes) modules.push({ key: 'recipes', label: 'Recipes', icon: '📋' });
-  if (features.services) modules.push({ key: 'services', label: 'Services', icon: '✨' });
-  if (features.wholesale) modules.push({ key: 'wholesale', label: 'Wholesale', icon: '📦' });
+  if (features.products) modules.push({ key: 'products', label: 'Products', icon: '' });
+  if (features.ingredients) modules.push({ key: 'ingredients', label: 'Ingredients', icon: '' });
+  if (features.recipes) modules.push({ key: 'recipes', label: 'Recipes', icon: '' });
+  if (features.services) modules.push({ key: 'services', label: 'Services', icon: '' });
+  if (features.wholesale) modules.push({ key: 'wholesale', label: 'Wholesale', icon: '' });
   
   return modules;
 };

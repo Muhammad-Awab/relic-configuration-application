@@ -3,7 +3,7 @@
 export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
   // 1. PRODUCT-BASED (General Store, Pharmacy)
   product: {
-    label: '📦 Product-Based Business',
+    label: 'Product-Based Business',
     description: 'General stores, pharmacies, packaged goods',
     fields: {
       basicInfo: [
@@ -39,7 +39,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
 
   // 2. CLOTHING / VARIANT-BASED
   clothing: {
-    label: '👕 Clothing Business',
+    label: 'Clothing Business',
     description: 'Clothing items with size/color variants',
     fields: {
       basicInfo: [
@@ -61,7 +61,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
 
   // 3. RECIPE-BASED (Restaurant, Bakery)
   recipe: {
-    label: '🍔 Recipe-Based Business',
+    label: 'Recipe-Based Business',
     description: 'Bakery, restaurant, prepared foods',
     fields: {
       basicInfo: [
@@ -79,7 +79,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
 
   // 4. WHOLESALE / BULK
   wholesale: {
-    label: '📦 Wholesale Business',
+    label: 'Wholesale Business',
     description: 'Bulk selling with tier pricing',
     fields: {
       basicInfo: [

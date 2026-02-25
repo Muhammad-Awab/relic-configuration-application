@@ -32,9 +32,12 @@ exports.logActivity = async (req, res) => {
 // GET /superadmin/analytics — overview: shops over time, activity by admin
 exports.getSystemAnalytics = async (req, res) => {
     try {
+        const mongoose = require('mongoose');
+        const superadminId = new mongoose.Types.ObjectId(req.user.id);
+
         // 1. Shops created per month (last 12 months)
         const shopsOverTime = await Shop.aggregate([
-            { $match: { superadmin: req.user._id } },
+            { $match: { superadmin: superadminId } },
             {
                 $group: {
                     _id: {
@@ -50,20 +53,20 @@ exports.getSystemAnalytics = async (req, res) => {
 
         // 2. Business type distribution
         const businessTypeDistribution = await Shop.aggregate([
-            { $match: { superadmin: req.user._id } },
+            { $match: { superadmin: superadminId } },
             { $group: { _id: '$businessType', count: { $sum: 1 } } }
         ]);
 
         // 3. Active vs Inactive shops
         const shopStatusSummary = await Shop.aggregate([
-            { $match: { superadmin: req.user._id } },
+            { $match: { superadmin: superadminId } },
             { $group: { _id: '$isActive', count: { $sum: 1 } } }
         ]);
 
         // 4. Total shops, users
-        const totalShops = await Shop.countDocuments({ superadmin: req.user._id });
-        const totalAdmins = await User.countDocuments({ superadminId: req.user.id, role: 'admin' });
-        const totalShopkeepers = await User.countDocuments({ superadminId: req.user.id, role: 'shopkeeper' });
+        const totalShops = await Shop.countDocuments({ superadmin: superadminId });
+        const totalAdmins = await User.countDocuments({ superadminId: superadminId, role: 'admin' });
+        const totalShopkeepers = await User.countDocuments({ superadminId: superadminId, role: 'shopkeeper' });
 
         res.status(200).json({
             shopsOverTime,

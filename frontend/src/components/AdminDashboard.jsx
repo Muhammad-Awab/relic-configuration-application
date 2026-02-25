@@ -172,7 +172,7 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
                     {shopInfo.enabledFeatures && Object.entries(shopInfo.enabledFeatures).map(([key, value]) => (
                       <div key={key} className="feature-item">
                         <span className={value ? 'enabled' : 'disabled'}>
-                          {value ? '✓' : '✗'} {key}
+                          {value ? 'Enabled' : 'Disabled'} - {key}
                         </span>
                       </div>
                     ))}

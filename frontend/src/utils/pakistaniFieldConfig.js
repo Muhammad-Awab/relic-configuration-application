@@ -7,7 +7,7 @@
 export const PAKISTAN_PRODUCT_FIELDS = {
   // 1. RETAIL STORE / GENERAL SHOP
   product: {
-    label: '🏪 دکان / General Store',
+    label: 'دکان / General Store',
     description: 'کپڑے، الیکٹرانکس، گھر کی چیزیں',
     fields: {
       basicInfo: [
@@ -32,7 +32,7 @@ export const PAKISTAN_PRODUCT_FIELDS = {
 
   // 2. BAKERY / RESTAURANT / FOOD BUSINESS
   recipe: {
-    label: '🥘 بیکری / ریستوران / کھانے کا کاروبار',
+    label: 'بیکری / ریستوران / کھانے کا کاروبار',
     description: 'روٹی، کیک، شاورما، چٹنی وغیرہ',
     fields: {
       basicInfo: [
@@ -58,7 +58,7 @@ export const PAKISTAN_PRODUCT_FIELDS = {
 
   // 3. SALON / BARBER / REPAIR SHOP
   service: {
-    label: '✂️ سیلون / ڈھائی / مرمت کی دکان',
+    label: 'سیلون / ڈھائی / مرمت کی دکان',
     description: 'بال، شاپنگ، فون مرمت وغیرہ',
     fields: {
       basicInfo: [
@@ -79,7 +79,7 @@ export const PAKISTAN_PRODUCT_FIELDS = {
 
   // 4. GENERAL WHOLESALE / DISTRIBUTOR
   wholesale: {
-    label: '📦 تھوک / ڈسٹری بیوٹر',
+    label: 'تھوک / ڈسٹری بیوٹر',
     description: 'بڑے پیمانے پر سامان فروخت کریں',
     fields: {
       basicInfo: [
@@ -103,7 +103,7 @@ export const PAKISTAN_PRODUCT_FIELDS = {
 
   // 5. RENTAL SHOP (Cars, Equipment)
   rental: {
-    label: '🚗 کرائے پر دینے والی دکان / Rental',
+    label: 'کرائے پر دینے والی دکان / Rental',
     description: 'گاڑیاں، فرنیچر، سجاوٹ وغیرہ',
     fields: {
       basicInfo: [
@@ -126,7 +126,7 @@ export const PAKISTAN_PRODUCT_FIELDS = {
 
   // 6. PHARMACY / MEDICAL SHOP
   pharmacy: {
-    label: '💊 دواخانہ / Pharmacy',
+    label: 'دواخانہ / Pharmacy',
     description: 'دوائیاں، ٹانک وغیرہ',
     fields: {
       basicInfo: [
@@ -150,7 +150,7 @@ export const PAKISTAN_PRODUCT_FIELDS = {
 
   // 7. TAILOR / CLOTH SHOP
   tailor: {
-    label: '👔 درزی / کپڑے کی دکان',
+    label: 'درزی / کپڑے کی دکان',
     description: 'کپڑے، سلائی',
     fields: {
       basicInfo: [

@@ -31,20 +31,22 @@ exports.getDashboardAnalytics = async (req, res) => {
       return res.status(400).json({ message: 'Shop is required' });
     }
 
-    const shopDoc = await Shop.findById(shop).lean();
+    const mongoose = require('mongoose');
+    const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
+
+    const shopDoc = await Shop.findById(shopId).lean();
     if (!shopDoc) {
       return res.status(404).json({ message: 'Shop not found' });
     }
 
-
-    const filter = { shop };
+    const filter = { shop: shopId };
 
     // Most sold products — extended to all business types
     let topProducts = [];
     const Model = getBusinessModel(shopDoc.businessType);
     const collectionName = getModelCollectionName(Model);
     topProducts = await Transaction.aggregate([
-      { $match: { shop: shopDoc._id } },
+      { $match: { shop: shopId } },
       { $unwind: '$items' },
       {
         $group: {
@@ -143,7 +145,7 @@ exports.getDashboardAnalytics = async (req, res) => {
 
     // Monthly sales trend (last 12 months)
     const monthlySalesTrend = await Transaction.aggregate([
-      { $match: { shop: shopDoc._id } },
+      { $match: { shop: shopId } },
       {
         $group: {
           _id: {
@@ -175,14 +177,20 @@ exports.getSalesTrends = async (req, res) => {
   try {
     const { shop, days = 30 } = req.query;
 
+    if (!shop) {
+      return res.status(400).json({ message: 'Shop is required' });
+    }
+
+    const mongoose = require('mongoose');
+    const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
+
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - parseInt(days));
 
     let filter = {
+      shop: shopId,
       date: { $gte: startDate }
     };
-
-    if (shop) filter.shop = shop;
 
     const trends = await Transaction.aggregate([
       { $match: filter },
@@ -212,13 +220,16 @@ exports.getInventoryReport = async (req, res) => {
       return res.status(400).json({ message: 'Shop is required' });
     }
 
-    const shopDoc = await Shop.findById(shop).lean();
+    const mongoose = require('mongoose');
+    const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
+
+    const shopDoc = await Shop.findById(shopId).lean();
     if (!shopDoc) {
       return res.status(404).json({ message: 'Shop not found' });
     }
 
     const Model = getBusinessModel(shopDoc.businessType);
-    const products = await Model.find({ shop });
+    const products = await Model.find({ shop: shopId });
 
     let totalQuantity = 0;
     let lowStockCount = 0;
@@ -267,8 +278,14 @@ exports.getPaymentMethodReport = async (req, res) => {
   try {
     const { shop, startDate, endDate } = req.query;
 
-    let filter = {};
-    if (shop) filter.shop = shop;
+    if (!shop) {
+      return res.status(400).json({ message: 'Shop is required' });
+    }
+
+    const mongoose = require('mongoose');
+    const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
+
+    let filter = { shop: shopId };
 
     if (startDate || endDate) {
       filter.date = {};
