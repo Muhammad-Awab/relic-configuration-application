@@ -12,6 +12,7 @@ const RecipeProductSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     category: { type: String, default: null },
     barcode: { type: String, default: null },
+    qrCodeUrl: { type: String, default: null },
 
     ingredients: {
       type: [

@@ -6,6 +6,7 @@ const VariantSchema = new mongoose.Schema(
     color: { type: String, required: true },
     sku: { type: String, required: true },
     barcode: { type: String, default: null },
+    qrCodeUrl: { type: String, default: null },
     costPrice: { type: Number, required: true, min: 0 },
     sellingPrice: { type: Number, required: true, min: 0 },
     stockQuantity: { type: Number, default: 0, min: 0 },
@@ -27,6 +28,7 @@ const ClothingSchema = new mongoose.Schema(
     category: { type: String, required: true, index: true },
     brand: { type: String, default: null },
     barcode: { type: String, default: null },
+    qrCodeUrl: { type: String, default: null },
     description: { type: String, default: '' },
 
     variants: { type: [VariantSchema], default: [] },

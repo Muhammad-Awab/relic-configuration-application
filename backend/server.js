@@ -1,29 +1,84 @@
 require('dotenv').config();
+require('express-async-errors');
 const express = require('express');
+const path = require('path');
 const cors = require('cors');
+const compression = require('compression');
+const helmet = require('helmet');
+const morgan = require('morgan');
 const connectDB = require('./config/database');
 const scheduleAutoSave = require('./utils/autoSave');
 const seedSuperadmin = require('./utils/seedSuperadmin');
+const errorHandler = require('./middleware/errorHandler');
+const { globalLimiter, authLimiter } = require('./middleware/rateLimiter');
 
 // Initialize app
 const app = express();
 
-// Middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(cors());
+// ==================== MIDDLEWARE SETUP ====================
 
-// Connect to database
-connectDB();
+// Security middleware
+app.use(helmet());
 
-// Seed superadmin on startup
-seedSuperadmin();
+// Logging middleware (use 'combined' in production for detailed logs)
+const logLevel = process.env.NODE_ENV === 'production' ? 'combined' : 'dev';
+app.use(morgan(logLevel));
 
-// Initialize auto-save scheduler
-scheduleAutoSave();
+// Request parsing middleware
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
-// Routes
-app.use('/api/auth', require('./routes/authRoutes'));
+// Compression middleware - compress responses > 1KB
+app.use(compression({ threshold: 1024 }));
+
+// CORS configuration
+const corsOptions = {
+  origin: process.env.CORS_ORIGIN || ['http://localhost:3000', 'http://localhost:3001'],
+  credentials: true,
+  optionsSuccessStatus: 200,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization']
+};
+app.use(cors(corsOptions));
+
+// Serve QR code images
+app.use('/qrcodes', express.static(path.join(__dirname, 'qrcodes')));
+
+// Global rate limiter (applied to all routes)
+if (process.env.NODE_ENV === 'production') {
+  app.use(globalLimiter);
+}
+
+// ==================== DATABASE CONNECTION ====================
+
+let isDBConnected = false;
+
+const initializeDB = async () => {
+  try {
+    await connectDB();
+    isDBConnected = true;
+    seedSuperadmin();
+    scheduleAutoSave();
+    console.log('[SERVER] Database connection initialized');
+  } catch (error) {
+    console.error('[SERVER] Database initialization error:', error.message);
+    process.exit(1);
+  }
+};
+
+// ==================== ROUTES ====================
+
+// Health check endpoint (no rate limit)
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    message: 'Server is running',
+    timestamp: new Date().toISOString(),
+    dbConnected: isDBConnected
+  });
+});
+
+// API Routes with rate limiting
+app.use('/api/auth', authLimiter, require('./routes/authRoutes'));
 app.use('/api/products', require('./routes/productRoutes'));
 app.use('/api/expenses', require('./routes/expenseRoutes'));
 app.use('/api/transactions', require('./routes/transactionRoutes'));
@@ -33,19 +88,65 @@ app.use('/api/admin', require('./routes/adminRoutes'));
 app.use('/api/shopkeeper', require('./routes/shopkeeperRoutes'));
 app.use('/api/templates', require('./routes/businessTypeTemplateRoutes'));
 
-// Health check
-app.get('/health', (req, res) => {
-  res.status(200).json({ message: 'Server is running' });
+// ==================== 404 HANDLER ====================
+
+app.use((req, res) => {
+  res.status(404).json({
+    message: `Route ${req.originalUrl} not found`,
+    method: req.method
+  });
 });
 
-// Error handling middleware
-app.use((err, req, res, next) => {
-  console.error(err.stack);
-  res.status(500).json({ message: 'Internal server error', error: err.message });
-});
+// ==================== ERROR HANDLING MIDDLEWARE ====================
 
-// Start server
+app.use(errorHandler);
+
+// ==================== SERVER STARTUP ====================
+
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server running on port ${PORT}`);
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+const server = app.listen(PORT, async () => {
+  await initializeDB();
+  console.log(`[SERVER] Running in ${NODE_ENV} mode on port ${PORT}`);
+});
+
+// ==================== GRACEFUL SHUTDOWN ====================
+
+const gracefulShutdown = async (signal) => {
+  console.log(`\n[SERVER] ${signal} received, shutting down gracefully...`);
+  
+  server.close(async () => {
+    console.log('[SERVER] HTTP server closed');
+    
+    // Close database connection
+    const mongoose = require('mongoose');
+    if (mongoose.connection.readyState === 1) {
+      await mongoose.connection.close();
+      console.log('[SERVER] Database connection closed');
+    }
+    
+    process.exit(0);
+  });
+
+  // Force shutdown after 30 seconds
+  setTimeout(() => {
+    console.error('[SERVER] Forced shutdown after 30 seconds');
+    process.exit(1);
+  }, 30000);
+};
+
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT', () => gracefulShutdown('SIGINT'));
+
+// Handle uncaught exceptions
+process.on('uncaughtException', (error) => {
+  console.error('[FATAL] Uncaught Exception:', error);
+  process.exit(1);
+});
+
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[FATAL] Unhandled Rejection at:', promise, 'reason:', reason);
+  process.exit(1);
 });

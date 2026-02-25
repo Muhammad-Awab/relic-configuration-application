@@ -29,6 +29,38 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
     return set;
   }, [businessTypeConfig]);
 
+  const priceRequiredSet = useMemo(
+    () => new Set(['costPrice', 'sellingPrice', 'costPricePerUnit', 'retailPricePerUnit']),
+    []
+  );
+
+  const validateRequiredFields = () => {
+    const requiredFields = [];
+    Object.values(businessTypeConfig.fields).forEach((fieldArray) => {
+      fieldArray.forEach((field) => {
+        if (field.required) requiredFields.push(field);
+      });
+    });
+
+    const missing = requiredFields.filter((field) => {
+      const value = formData[field.name];
+
+      if (value === undefined || value === null) return true;
+
+      if (typeof value === 'string') return value.trim().length === 0;
+
+      if (typeof value === 'number') {
+        if (Number.isNaN(value)) return true;
+        if (priceRequiredSet.has(field.name)) return value <= 0;
+        return false;
+      }
+
+      return false;
+    });
+
+    return missing;
+  };
+
   const getDefaultFormData = (type) => {
     const base = {};
     const config = getBusinessTypeProductFields(type);
@@ -232,6 +264,14 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const missingFields = validateRequiredFields();
+    if (missingFields.length > 0) {
+      const fieldLabels = missingFields.map((field) => field.label).join(', ');
+      const errorMsg = `Please fill required fields: ${fieldLabels}`;
+      setError(errorMsg);
+      setToast({ type: 'warning', message: errorMsg });
+      return;
+    }
     setLoading(true);
 
     try {

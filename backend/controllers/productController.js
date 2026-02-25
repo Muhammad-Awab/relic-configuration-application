@@ -6,6 +6,7 @@ const WholesaleProduct = require('../models/WholesaleProduct');
 const RawMaterial = require('../models/RawMaterial');
 const Supplier = require('../models/Supplier');
 const Shop = require('../models/Shop');
+const { generateQrCodeFile } = require('../utils/qrCode');
 
 const getBusinessModel = (businessType) => {
   switch (businessType) {
@@ -20,6 +21,122 @@ const getBusinessModel = (businessType) => {
     default:
       return Product;
   }
+};
+
+const getBaseUrl = (req) => {
+  return process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
+};
+
+const assignFallbackBarcode = (businessType, product) => {
+  if (businessType === 'recipe') {
+    if (!product.barcode) {
+      product.barcode = `RP-${product._id}`;
+    }
+    return;
+  }
+
+  if (businessType === 'product' || businessType === 'wholesale') {
+    if (!product.barcode && product.sku) {
+      product.barcode = product.sku;
+    }
+  }
+};
+
+const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) => {
+  let needsSave = false;
+
+  if (businessType === 'clothing') {
+    const prevVariants = new Map(
+      (previousProduct?.variants || []).map((variant) => [variant.sku, variant])
+    );
+    let variantsUpdated = false;
+
+    for (const variant of product.variants || []) {
+      if (!variant.barcode && variant.sku) {
+        variant.barcode = variant.sku;
+        variantsUpdated = true;
+      }
+
+      const previousVariant = prevVariants.get(variant.sku);
+      const barcodeChanged = !previousVariant || previousVariant.barcode !== variant.barcode;
+
+      if (variant.barcode && (!variant.qrCodeUrl || barcodeChanged)) {
+        const fileName = await generateQrCodeFile(
+          variant.barcode,
+          `clothing_${product._id}_${variant.sku}`
+        );
+        variant.qrCodeUrl = `${baseUrl}/qrcodes/${fileName}`;
+        variantsUpdated = true;
+      }
+    }
+
+    if (product.barcode) {
+      const barcodeChanged = !previousProduct || previousProduct.barcode !== product.barcode;
+      if (!product.qrCodeUrl || barcodeChanged) {
+        const fileName = await generateQrCodeFile(product.barcode, `clothing_${product._id}`);
+        product.qrCodeUrl = `${baseUrl}/qrcodes/${fileName}`;
+        needsSave = true;
+      }
+    }
+
+    if (variantsUpdated) {
+      product.markModified('variants');
+      needsSave = true;
+    }
+
+    return needsSave;
+  }
+
+  assignFallbackBarcode(businessType, product);
+  const barcodeChanged = !previousProduct || previousProduct.barcode !== product.barcode;
+
+  if (product.barcode && (!product.qrCodeUrl || barcodeChanged)) {
+    const fileName = await generateQrCodeFile(product.barcode, `${businessType}_${product._id}`);
+    product.qrCodeUrl = `${baseUrl}/qrcodes/${fileName}`;
+    needsSave = true;
+  }
+
+  return needsSave;
+};
+
+const REQUIRED_FIELDS_BY_BUSINESS_TYPE = {
+  product: ['name', 'brand', 'category', 'sku', 'costPrice', 'sellingPrice', 'stockQuantity'],
+  clothing: ['name', 'category'],
+  recipe: ['name', 'sellingPrice'],
+  wholesale: ['name', 'brand', 'category', 'sku', 'stockInUnits', 'costPricePerUnit', 'retailPricePerUnit']
+};
+
+const PRICE_FIELDS_REQUIRE_POSITIVE = new Set([
+  'costPrice',
+  'sellingPrice',
+  'costPricePerUnit',
+  'retailPricePerUnit'
+]);
+
+const isMissingRequiredField = (field, value) => {
+  if (value === undefined || value === null) return true;
+
+  if (typeof value === 'string') {
+    return value.trim().length === 0;
+  }
+
+  if (typeof value === 'number') {
+    if (Number.isNaN(value)) return true;
+    if (PRICE_FIELDS_REQUIRE_POSITIVE.has(field)) return value <= 0;
+    return false;
+  }
+
+  if (typeof value === 'object') {
+    return Array.isArray(value) ? value.length === 0 : false;
+  }
+
+  return false;
+};
+
+const getMissingRequiredFields = (businessType, body) => {
+  const requiredFields = REQUIRED_FIELDS_BY_BUSINESS_TYPE[businessType] || REQUIRED_FIELDS_BY_BUSINESS_TYPE.product;
+
+  return requiredFields.filter((field) => isMissingRequiredField(field, body[field]));
 };
 
 const resolveSupplierId = async (shopId, supplierName) => {
@@ -179,12 +296,32 @@ exports.addProduct = async (req, res) => {
       return res.status(404).json({ message: 'Shop not found' });
     }
 
+    const missingFields = getMissingRequiredFields(shopDoc.businessType, req.body);
+    if (missingFields.length > 0) {
+      return res.status(400).json({
+        message: 'Missing required fields',
+        fields: missingFields
+      });
+    }
+
     const Model = getBusinessModel(shopDoc.businessType);
     const payload = await mapPayloadByBusinessType(shopDoc.businessType, shop, req.body);
 
     const product = new Model(payload);
 
     await product.save();
+
+    const baseUrl = getBaseUrl(req);
+    const qrUpdated = await syncQrCodes({
+      businessType: shopDoc.businessType,
+      product,
+      previousProduct: null,
+      baseUrl
+    });
+
+    if (qrUpdated) {
+      await product.save();
+    }
 
     res.status(201).json({
       message: 'Product created successfully',
@@ -198,7 +335,7 @@ exports.addProduct = async (req, res) => {
 // Get all products
 exports.getAllProducts = async (req, res) => {
   try {
-    const { shop, category } = req.query;
+    const { shop, category, page = 1, limit = 50, search } = req.query;
 
     if (!shop) {
       return res.status(400).json({ message: 'Shop is required' });
@@ -213,39 +350,73 @@ exports.getAllProducts = async (req, res) => {
 
     const filter = { shop };
     if (category) filter.category = category;
+    
+    // Add search filter
+    if (search) {
+      filter.$or = [
+        { name: { $regex: search, $options: 'i' } },
+        { sku: { $regex: search, $options: 'i' } },
+        { barcode: { $regex: search, $options: 'i' } }
+      ];
+    }
 
-    let products = await Model.find(filter)
-      .populate('shop', 'name')
-      .sort({ createdAt: -1 });
+    // Pagination
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
+    const skip = (pageNum - 1) * limitNum;
 
-    // Populate raw materials for recipe products
-    if (shopDoc.businessType === 'recipe') {
-      products = await Promise.all(
-        products.map(async (product) => {
-          if (product.ingredients && product.ingredients.length > 0) {
-            const enrichedIngredients = [];
-            for (const ing of product.ingredients) {
-              const rawMaterial = await RawMaterial.findById(ing.rawMaterialId).lean();
-              enrichedIngredients.push({
-                rawMaterialId: ing.rawMaterialId,
-                qty: ing.qty,
-                rawMaterialName: rawMaterial?.name || '',
-                unit: rawMaterial?.unit || 'kg',
-                costPerUnit: rawMaterial?.costPerUnit || 0
-              });
-            }
-            const productObj = product.toObject();
-            productObj.ingredients = enrichedIngredients;
-            return productObj;
-          }
-          return product.toObject();
-        })
-      );
+    // Execute queries
+    const [products, totalCount] = await Promise.all([
+      Model.find(filter)
+        .select('-__v')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      Model.countDocuments(filter)
+    ]);
+
+    // For recipe products, enrich with raw materials efficiently
+    let enrichedProducts = products;
+    if (shopDoc.businessType === 'recipe' && products.length > 0) {
+      const allRawMaterialIds = products.flatMap(p => 
+        (p.ingredients || []).map(ing => ing.rawMaterialId)
+      ).filter(Boolean);
+      
+      const rawMaterials = await RawMaterial.find({
+        _id: { $in: allRawMaterialIds }
+      }).lean();
+      
+      const rawMaterialMap = new Map(rawMaterials.map(rm => [rm._id.toString(), rm]));
+      
+      enrichedProducts = products.map(product => {
+        if (product.ingredients && product.ingredients.length > 0) {
+          const enrichedIngredients = product.ingredients.map(ing => {
+            const rawMaterial = rawMaterialMap.get(ing.rawMaterialId?.toString());
+            return {
+              rawMaterialId: ing.rawMaterialId,
+              qty: ing.qty,
+              rawMaterialName: rawMaterial?.name || '',
+              unit: rawMaterial?.unit || 'kg',
+              costPerUnit: rawMaterial?.costPerUnit || 0
+            };
+          });
+          return {
+            ...product,
+            ingredients: enrichedIngredients
+          };
+        }
+        return product;
+      });
     }
 
     res.status(200).json({
-      count: products.length,
-      products
+      count: enrichedProducts.length,
+      totalCount,
+      page: pageNum,
+      limit: limitNum,
+      totalPages: Math.ceil(totalCount / limitNum),
+      products: enrichedProducts
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -337,6 +508,18 @@ exports.updateProduct = async (req, res) => {
       new: true,
       runValidators: true
     });
+
+    const baseUrl = getBaseUrl(req);
+    const qrUpdated = await syncQrCodes({
+      businessType: shopDoc.businessType,
+      product,
+      previousProduct: currentProduct,
+      baseUrl
+    });
+
+    if (qrUpdated) {
+      await product.save();
+    }
 
     res.status(200).json({ message: 'Product updated successfully', product });
   } catch (error) {
@@ -478,7 +661,7 @@ exports.searchByCode = async (req, res) => {
 // Search products by name
 exports.searchByName = async (req, res) => {
   try {
-    const { name, shop } = req.query;
+    const { name, shop, limit = 100 } = req.query;
 
     if (!name || !shop) {
       return res.status(400).json({ message: 'Name and shop are required' });
@@ -490,10 +673,13 @@ exports.searchByName = async (req, res) => {
     }
 
     const Model = getBusinessModel(shopDoc.businessType);
+    const limitNum = Math.min(500, Math.max(1, parseInt(limit)));
     const products = await Model.find({
       shop,
       name: { $regex: name, $options: 'i' }
-    }).limit(10);
+    })
+      .sort({ createdAt: -1 })
+      .limit(limitNum);
 
     res.status(200).json({ products });
   } catch (error) {

@@ -9,7 +9,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
       basicInfo: [
         { name: 'name', label: 'Product Name', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'text', required: true },
-        { name: 'brand', label: 'Brand', type: 'text', required: false },
+        { name: 'brand', label: 'Brand', type: 'text', required: true },
         { name: 'sku', label: 'SKU', type: 'text', required: true },
         { name: 'barcode', label: 'Barcode', type: 'text', required: false }
       ],
@@ -85,7 +85,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
       basicInfo: [
         { name: 'name', label: 'Product Name', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'text', required: true },
-        { name: 'brand', label: 'Brand', type: 'text', required: false },
+        { name: 'brand', label: 'Brand', type: 'text', required: true },
         { name: 'sku', label: 'SKU', type: 'text', required: true },
         { name: 'barcode', label: 'Barcode', type: 'text', required: false }
       ],

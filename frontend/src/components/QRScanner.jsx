@@ -16,6 +16,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [manualSearch, setManualSearch] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
 
@@ -83,6 +84,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       );
       setProduct(response.data.product);
       setSelectedVariant(response.data.product?.matchedVariant || null);
+      setSearchResults([]);
     } catch (err) {
       setError('Product not found');
       setProduct(null);
@@ -104,19 +106,48 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         }
       );
 
-      if (response.data.products.length > 0) {
-        setProduct(response.data.products[0]);
-        setSelectedVariant(response.data.products[0]?.matchedVariant || null);
-        setError('');
+      const products = response.data.products || [];
+      setSearchResults(products);
+      if (products.length === 1) {
+        setProduct(products[0]);
+        setSelectedVariant(products[0]?.matchedVariant || null);
       } else {
-        setError('No products found');
         setProduct(null);
+        setSelectedVariant(null);
       }
+      setError(products.length > 0 ? '' : 'No products found');
     } catch (err) {
       setError('Search failed');
     } finally {
       setLoading(false);
     }
+  };
+
+  const getProductPriceDisplay = (item) => {
+    if (Array.isArray(item.variants) && item.variants.length > 0) {
+      const prices = item.variants.map((variant) => variant.sellingPrice || 0);
+      const min = Math.min(...prices);
+      const max = Math.max(...prices);
+      return min === max ? `Rs ${min.toFixed(2)}` : `Rs ${min.toFixed(2)} - Rs ${max.toFixed(2)}`;
+    }
+
+    if (item.retailPricePerUnit !== undefined && item.retailPricePerUnit !== null) {
+      return `Rs ${(item.retailPricePerUnit || 0).toFixed(2)}`;
+    }
+
+    return `Rs ${(item.sellingPrice || 0).toFixed(2)}`;
+  };
+
+  const getProductStockDisplay = (item) => {
+    if (Array.isArray(item.variants) && item.variants.length > 0) {
+      return item.variants.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+    }
+
+    if (item.stockInUnits !== undefined && item.stockInUnits !== null) {
+      return item.stockInUnits || 0;
+    }
+
+    return item.stockQuantity || 0;
   };
 
   const handleSale = async () => {
@@ -151,6 +182,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       setQuantity(1);
       setDiscount(0);
       setManualSearch('');
+      setSearchResults([]);
 
       if (onSaleComplete) {
         onSaleComplete(response.data);
@@ -202,6 +234,46 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
             </button>
           </div>
         </form>
+        {searchResults.length > 0 && (
+          <div className="search-results">
+            <h4>Select a product</h4>
+            <div className="results-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Stock</th>
+                    <th>Price</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {searchResults.map((item) => (
+                    <tr key={item._id}>
+                      <td>{item.name}</td>
+                      <td>{item.category || '-'}</td>
+                      <td>{getProductStockDisplay(item)}</td>
+                      <td>{getProductPriceDisplay(item)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          onClick={() => {
+                            setProduct(item);
+                            setSelectedVariant(item.matchedVariant || null);
+                          }}
+                        >
+                          Select
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {product && (

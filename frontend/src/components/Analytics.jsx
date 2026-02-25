@@ -148,20 +148,30 @@ const Analytics = ({ shopId }) => {
         data: salesTrends.map(t => t.totalSales || 0),
         borderColor: COLORS.charcoal1,
         backgroundColor: 'rgba(54,69,79,0.12)',
+        borderWidth: 3,
         tension: 0.4,
         fill: true,
-        pointRadius: 4,
-        pointHoverRadius: 7
+        pointRadius: 6,
+        pointBackgroundColor: COLORS.charcoal1,
+        pointBorderColor: '#ffffff',
+        pointBorderWidth: 2,
+        pointHoverRadius: 8,
+        pointHoverBorderWidth: 3
       },
       {
         label: 'Profit',
         data: salesTrends.map(t => t.totalProfit || 0),
         borderColor: COLORS.charcoal2,
         backgroundColor: 'rgba(44,62,80,0.12)',
+        borderWidth: 3,
         tension: 0.4,
         fill: true,
-        pointRadius: 4,
-        pointHoverRadius: 7
+        pointRadius: 6,
+        pointBackgroundColor: COLORS.charcoal2,
+        pointBorderColor: '#ffffff',
+        pointBorderWidth: 2,
+        pointHoverRadius: 8,
+        pointHoverBorderWidth: 3
       }
     ]
   };
@@ -287,9 +297,28 @@ const Analytics = ({ shopId }) => {
             <Line
               data={trendData}
               options={{
-                ...chartOptions(),
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                  legend: { position: 'top', labels: { padding: 15, font: { size: 12, weight: 'bold' } } },
+                  tooltip: {
+                    backgroundColor: 'rgba(0,0,0,0.8)',
+                    padding: 12,
+                    cornerRadius: 8,
+                    callbacks: {
+                      label: (ctx) => ` ${ctx.dataset.label}: Rs ${(ctx.raw || 0).toFixed(2)}`
+                    }
+                  }
+                },
                 scales: {
-                  y: { beginAtZero: true, ticks: { callback: v => `Rs ${v}` } }
+                  y: {
+                    beginAtZero: true,
+                    grid: { color: 'rgba(0,0,0,0.1)', drawBorder: true },
+                    ticks: { callback: v => `Rs ${v}`, padding: 8 }
+                  },
+                  x: {
+                    grid: { display: true, color: 'rgba(0,0,0,0.05)' }
+                  }
                 }
               }}
             />

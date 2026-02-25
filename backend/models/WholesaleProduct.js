@@ -23,6 +23,7 @@ const WholesaleSchema = new mongoose.Schema(
 
     sku: { type: String, required: true },
     barcode: { type: String, default: null },
+    qrCodeUrl: { type: String, default: null },
 
     unit: { type: String, default: 'piece' },
     bulkUnit: { type: String, default: 'carton' },

@@ -3,6 +3,10 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const Shop = require('../models/Shop');
 
+const JWT_SECRET = process.env.JWT_SECRET || 'your_jwt_secret_key';
+const JWT_EXPIRE = process.env.JWT_EXPIRE || '7d';
+const BCRYPT_ROUNDS = 10;
+
 // Helper function to get enabled features based on business type
 const getEnabledFeatures = (businessType) => {
   const baseFeatures = {
@@ -13,58 +17,58 @@ const getEnabledFeatures = (businessType) => {
     expenseTracking: true
   };
 
-  switch (businessType) {
-    case 'product':
-      return { ...baseFeatures, products: true };
-    case 'clothing':
-      return { ...baseFeatures, products: true, clothing: true };
-    case 'recipe':
-      return { ...baseFeatures, products: true, ingredients: true, recipes: true };
-    case 'wholesale':
-      return { ...baseFeatures, products: true, wholesale: true };
-    default:
-      return { ...baseFeatures, products: true };
-  }
+  const typeFeatures = {
+    product: { products: true },
+    clothing: { products: true, clothing: true },
+    recipe: { products: true, ingredients: true, recipes: true },
+    wholesale: { products: true, wholesale: true }
+  };
+
+  return { ...baseFeatures, ...(typeFeatures[businessType] || typeFeatures.product) };
 };
 
-// Register User
+// Generate JWT token
+const generateToken = (userId, role) => {
+  return jwt.sign({ id: userId, role }, JWT_SECRET, { expiresIn: JWT_EXPIRE });
+};
+
+// Register User - Optimized
 exports.register = async (req, res) => {
   try {
     const { name, email, password, role, shopId } = req.body;
 
-    // Validation
-    if (!name || !email || !password) {
-      return res.status(400).json({ message: 'Please provide all required fields' });
+    // Input validation
+    if (!name?.trim() || !email?.trim() || !password) {
+      return res.status(400).json({ message: 'Name, email, and password are required' });
     }
 
-    // Check if user exists
-    let user = await User.findOne({ email });
-    if (user) {
-      return res.status(400).json({ message: 'User already exists' });
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters' });
     }
 
-    // Hash password
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
+    // Check if user exists with lean query (faster)
+    const existingUser = await User.findOne({ email: email.toLowerCase() }).lean();
+    if (existingUser) {
+      return res.status(400).json({ message: 'Email already registered' });
+    }
+
+    // Hash password with optimized rounds
+    const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
     // Create user
-    user = new User({
-      name,
-      email,
+    const user = new User({
+      name: name.trim(),
+      email: email.toLowerCase(),
       password: hashedPassword,
-      role,
-      shop: shopId
+      role: role || 'shopkeeper',
+      shop: shopId,
+      isActive: true
     });
 
-    // Skip validation if creating user without shop (shop will be added later)
-    await user.save({ validateBeforeSave: false });
+    await user.save();
 
-    // Create JWT token
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      process.env.JWT_SECRET || 'your_jwt_secret_key',
-      { expiresIn: process.env.JWT_EXPIRE || '7d' }
-    );
+    // Generate token
+    const token = generateToken(user._id, user.role);
 
     res.status(201).json({
       message: 'User registered successfully',
@@ -77,43 +81,46 @@ exports.register = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('[AUTH] Register error:', error.message);
+    if (error.code === 11000) {
+      return res.status(400).json({ message: 'Email already registered' });
+    }
+    res.status(500).json({ message: 'Registration failed' });
   }
 };
 
-// Login User
+// Login User - Optimized
 exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
 
     // Validation
-    if (!email || !password) {
-      return res.status(400).json({ message: 'Please provide email and password' });
+    if (!email?.trim() || !password) {
+      return res.status(400).json({ message: 'Email and password are required' });
     }
 
-    // Check if user exists
-    const user = await User.findOne({ email }).select('+password');
+    // Find user with password field included
+    const user = await User.findOne({ email: email.toLowerCase() })
+      .select('+password')
+      .lean();
+
     if (!user) {
-      return res.status(400).json({ message: 'Invalid credentials' });
+      return res.status(401).json({ message: 'Invalid email or password' });
     }
 
     // Check password
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(400).json({ message: 'Invalid credentials' });
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+    if (!isPasswordValid) {
+      return res.status(401).json({ message: 'Invalid email or password' });
     }
 
     // Check if user is active
     if (!user.isActive) {
-      return res.status(403).json({ message: 'User account is deactivated' });
+      return res.status(403).json({ message: 'Your account is deactivated' });
     }
 
-    // Create JWT token
-    const token = jwt.sign(
-      { id: user._id, role: user.role },
-      process.env.JWT_SECRET || 'your_jwt_secret_key',
-      { expiresIn: process.env.JWT_EXPIRE || '7d' }
-    );
+    // Generate token
+    const token = generateToken(user._id, user.role);
 
     res.status(200).json({
       message: 'Login successful',
@@ -127,17 +134,26 @@ exports.login = async (req, res) => {
       }
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('[AUTH] Login error:', error.message);
+    res.status(500).json({ message: 'Login failed' });
   }
 };
 
-// Get current user
+// Get current user - Optimized
 exports.getCurrentUser = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id).populate('shop');
+    const user = await User.findById(req.user.id)
+      .populate('shop', 'name businessType enabledFeatures')
+      .lean();
+
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
     res.status(200).json({ user });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('[AUTH] Get current user error:', error.message);
+    res.status(500).json({ message: 'Failed to fetch user data' });
   }
 };
 
@@ -146,10 +162,7 @@ exports.logout = (req, res) => {
   res.status(200).json({ message: 'Logout successful' });
 };
 
-// ============ SHOP REGISTRATION WITH BUSINESS TYPE ============
-
-// Superadmin creates a shop with business type (NEW)
-// This automatically creates an ADMIN user for the shop
+// Superadmin creates a shop with business type - Optimized
 exports.createShopWithBusinessType = async (req, res) => {
   try {
     const {
@@ -164,7 +177,7 @@ exports.createShopWithBusinessType = async (req, res) => {
     } = req.body;
 
     // Validation
-    if (!shopName || !businessType || !ownerEmail || !ownerName || !ownerPassword) {
+    if (!shopName?.trim() || !businessType || !ownerEmail?.trim() || !ownerName?.trim() || !ownerPassword) {
       return res.status(400).json({
         message: 'Shop name, business type, owner email, name, and password are required'
       });
@@ -178,38 +191,37 @@ exports.createShopWithBusinessType = async (req, res) => {
       });
     }
 
-    // Check if owner user already exists
-    let ownerUser = await User.findOne({ email: ownerEmail });
-    if (ownerUser) {
+    // Check if owner user already exists (lean for speed)
+    const ownerExists = await User.findOne({ email: ownerEmail.toLowerCase() }).lean();
+    if (ownerExists) {
       return res.status(400).json({
-        message: 'A user with this email already exists'
+        message: 'Email already registered'
       });
     }
 
-    // Create shop WITH business type FIRST
+    // Create shop WITH business type
     const enabledFeatures = getEnabledFeatures(businessType);
-
     const shop = new Shop({
-      name: shopName,
-      description: shopDescription,
+      name: shopName.trim(),
+      description: shopDescription?.trim(),
       businessType,
       enabledFeatures,
       location,
       currency: currency || 'USD',
-      superadmin: req.user.id
+      superadmin: req.user.id,
+      isActive: true
     });
 
     await shop.save();
 
-    // NOW create the ADMIN user for this shop
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(ownerPassword, salt);
+    // Create the ADMIN user for this shop
+    const hashedPassword = await bcrypt.hash(ownerPassword, BCRYPT_ROUNDS);
 
-    ownerUser = new User({
-      name: ownerName,
-      email: ownerEmail,
+    const ownerUser = new User({
+      name: ownerName.trim(),
+      email: ownerEmail.toLowerCase(),
       password: hashedPassword,
-      role: 'admin', // Admin role - can manage shopkeepers and shop operations
+      role: 'admin',
       shop: shop._id,
       superadminId: req.user.id,
       isActive: true
@@ -221,22 +233,30 @@ exports.createShopWithBusinessType = async (req, res) => {
     shop.owner = ownerUser._id;
     await shop.save();
 
+    // Generate token
+    const token = generateToken(ownerUser._id, ownerUser.role);
+
     res.status(201).json({
-      message: 'Shop created successfully with admin user',
+      message: 'Shop and admin user created successfully',
       shop: {
         id: shop._id,
         name: shop.name,
         businessType: shop.businessType,
-        enabledFeatures: shop.enabledFeatures,
-        admin: {
-          name: ownerUser.name,
-          email: ownerUser.email,
-          role: 'admin'
-        }
-      }
+        enabledFeatures: shop.enabledFeatures
+      },
+      admin: {
+        name: ownerUser.name,
+        email: ownerUser.email,
+        role: 'admin'
+      },
+      token
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('[AUTH] Create shop error:', error.message);
+    if (error.code === 11000) {
+      return res.status(400).json({ message: 'Email already registered' });
+    }
+    res.status(500).json({ message: 'Failed to create shop' });
   }
 };
 

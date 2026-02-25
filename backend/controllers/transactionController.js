@@ -5,49 +5,54 @@ const Clothing = require('../models/Clothing');
 const RecipeProduct = require('../models/RecipeProduct');
 const Shop = require('../models/Shop');
 
-// Record Sale
+// Map business type to model and item type
+const BUSINESS_TYPE_MAP = {
+  product: { Model: Product, itemType: 'Product' },
+  wholesale: { Model: WholesaleProduct, itemType: 'WholesaleProduct' },
+  clothing: { Model: Clothing, itemType: 'Clothing' },
+  recipe: { Model: RecipeProduct, itemType: 'RecipeProduct' }
+};
+
+const VALID_PAYMENT_METHODS = ['cash', 'card', 'check', 'transfer', 'easypaisa', 'jazzcash'];
+
+// Record Sale - Optimized
 exports.recordSale = async (req, res) => {
   try {
     const { shop, items, paymentMethod = 'cash', notes } = req.body;
 
-    if (!shop || !items || !Array.isArray(items) || items.length === 0) {
+    // Input validation
+    if (!shop || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({
-        message: 'Shop and items array (at least 1 item) are required'
+        message: 'Shop ID and items array are required'
       });
     }
 
-    if (!req.user || !req.user.id) {
+    if (!req.user?.id) {
       return res.status(401).json({ message: 'User not authenticated' });
     }
 
+    if (!VALID_PAYMENT_METHODS.includes(paymentMethod)) {
+      return res.status(400).json({
+        message: `Payment method must be one of: ${VALID_PAYMENT_METHODS.join(', ')}`
+      });
+    }
+
+    // Get shop with lean query (faster)
     const shopDoc = await Shop.findById(shop).lean();
     if (!shopDoc) {
       return res.status(404).json({ message: 'Shop not found' });
     }
 
-    if (!['product', 'wholesale', 'clothing', 'recipe'].includes(shopDoc.businessType)) {
+    if (!BUSINESS_TYPE_MAP[shopDoc.businessType]) {
       return res.status(400).json({
-        message: 'Sales are only supported for product, clothing, recipe, and wholesale businesses'
+        message: 'Unsupported business type for sales'
       });
     }
 
+    const { Model, itemType } = BUSINESS_TYPE_MAP[shopDoc.businessType];
     const isWholesale = shopDoc.businessType === 'wholesale';
     const isClothing = shopDoc.businessType === 'clothing';
     const isRecipe = shopDoc.businessType === 'recipe';
-
-    let Model = Product;
-    let itemType = 'Product';
-
-    if (isWholesale) {
-      Model = WholesaleProduct;
-      itemType = 'WholesaleProduct';
-    } else if (isClothing) {
-      Model = Clothing;
-      itemType = 'Clothing';
-    } else if (isRecipe) {
-      Model = RecipeProduct;
-      itemType = 'RecipeProduct';
-    }
 
     let totalAmount = 0;
     let totalProfit = 0;
@@ -180,29 +185,54 @@ exports.recordSale = async (req, res) => {
   }
 };
 
-// Get Transactions (with date filtering)
+// Get Transactions (with date filtering and pagination) - Optimized
 exports.getTransactions = async (req, res) => {
   try {
-    const { shop, startDate, endDate, soldBy } = req.query;
+    const { shop, startDate, endDate, soldBy, page = 1, limit = 20 } = req.query;
 
-    let filter = {};
+    // Build filter
+    const filter = {};
     if (shop) filter.shop = shop;
     if (soldBy) filter.soldBy = soldBy;
 
+    // Date filter
     if (startDate || endDate) {
       filter.date = {};
       if (startDate) filter.date.$gte = new Date(startDate);
-      if (endDate) filter.date.$lte = new Date(endDate);
+      if (endDate) {
+        const end = new Date(endDate);
+        end.setHours(23, 59, 59, 999);
+        filter.date.$lte = end;
+      }
     }
 
-    const transactions = await Transaction.find(filter)
-      .populate('soldBy', 'name email')
-      .populate('items.itemId', 'name sku barcode')
-      .sort({ date: -1 });
+    // Pagination
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
+    const skip = (pageNum - 1) * limitNum;
 
-    res.status(200).json({ count: transactions.length, transactions });
+    // Execute queries in parallel
+    const [transactions, totalCount] = await Promise.all([
+      Transaction.find(filter)
+        .populate('soldBy', 'name email')
+        .select('-__v')
+        .sort({ date: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+      Transaction.countDocuments(filter)
+    ]);
+
+    res.status(200).json({
+      count: transactions.length,
+      totalCount,
+      page: pageNum,
+      totalPages: Math.ceil(totalCount / limitNum),
+      transactions
+    });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    console.error('[TRANSACTION] Get transactions error:', error.message);
+    res.status(500).json({ message: 'Failed to fetch transactions' });
   }
 };
 
@@ -228,8 +258,34 @@ exports.getTodayProfit = async (req, res) => {
       date: { $gte: startOfDay, $lte: endOfDay }
     });
 
-    const totalAmount = transactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
-    const totalProfit = transactions.reduce((sum, t) => sum + (t.totalProfit || 0), 0);
+    let totalAmount = 0;
+    let totalProfit = 0;
+
+    // Calculate from transactions, with fallback to recalculate from items
+    for (const transaction of transactions) {
+      let txnAmount = transaction.totalAmount || 0;
+      let txnProfit = transaction.totalProfit || 0;
+
+      // If totalAmount is 0 or missing, recalculate from items
+      if (!txnAmount && transaction.items && transaction.items.length > 0) {
+        txnAmount = transaction.items.reduce((sum, item) => {
+          return sum + (((item.sellingPriceAtSale || 0) * (item.quantity || 0)) - (item.discount || 0));
+        }, 0);
+      }
+
+      // If totalProfit is 0 or missing, recalculate from items
+      if (txnProfit === 0 && transaction.items && transaction.items.length > 0) {
+        txnProfit = transaction.items.reduce((sum, item) => {
+          return sum + (((((item.sellingPriceAtSale || 0) - (item.costPriceAtSale || 0)) * (item.quantity || 0)) - (item.discount || 0)));
+        }, 0);
+      }
+
+      totalAmount += txnAmount;
+      totalProfit += txnProfit;
+    }
+
+    totalAmount = parseFloat(totalAmount.toFixed(2));
+    totalProfit = parseFloat(totalProfit.toFixed(2));
 
     res.status(200).json({
       date: new Date().toDateString(),
@@ -267,8 +323,34 @@ exports.getMonthlyProfit = async (req, res) => {
       date: { $gte: startOfMonth, $lte: endOfMonth }
     });
 
-    const totalAmount = transactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
-    const totalProfit = transactions.reduce((sum, t) => sum + (t.totalProfit || 0), 0);
+    let totalAmount = 0;
+    let totalProfit = 0;
+
+    // Calculate from transactions, with fallback to recalculate from items
+    for (const transaction of transactions) {
+      let txnAmount = transaction.totalAmount || 0;
+      let txnProfit = transaction.totalProfit || 0;
+
+      // If totalAmount is 0 or missing, recalculate from items
+      if (!txnAmount && transaction.items && transaction.items.length > 0) {
+        txnAmount = transaction.items.reduce((sum, item) => {
+          return sum + (((item.sellingPriceAtSale || 0) * (item.quantity || 0)) - (item.discount || 0));
+        }, 0);
+      }
+
+      // If totalProfit is 0 or missing, recalculate from items
+      if (txnProfit === 0 && transaction.items && transaction.items.length > 0) {
+        txnProfit = transaction.items.reduce((sum, item) => {
+          return sum + (((((item.sellingPriceAtSale || 0) - (item.costPriceAtSale || 0)) * (item.quantity || 0)) - (item.discount || 0)));
+        }, 0);
+      }
+
+      totalAmount += txnAmount;
+      totalProfit += txnProfit;
+    }
+
+    totalAmount = parseFloat(totalAmount.toFixed(2));
+    totalProfit = parseFloat(totalProfit.toFixed(2));
 
     res.status(200).json({
       month: startOfMonth.toLocaleString('default', { month: 'long', year: 'numeric' }),
@@ -296,8 +378,34 @@ exports.getTotalProfit = async (req, res) => {
 
     const transactions = await Transaction.find({ shop: shopId });
 
-    const totalAmount = transactions.reduce((sum, t) => sum + (t.totalAmount || 0), 0);
-    const totalProfit = transactions.reduce((sum, t) => sum + (t.totalProfit || 0), 0);
+    let totalAmount = 0;
+    let totalProfit = 0;
+
+    // Calculate from transactions, with fallback to recalculate from items if totalAmount is 0
+    for (const transaction of transactions) {
+      let txnAmount = transaction.totalAmount || 0;
+      let txnProfit = transaction.totalProfit || 0;
+
+      // If totalAmount is 0 or missing, recalculate from items
+      if (!txnAmount && transaction.items && transaction.items.length > 0) {
+        txnAmount = transaction.items.reduce((sum, item) => {
+          return sum + (((item.sellingPriceAtSale || 0) * (item.quantity || 0)) - (item.discount || 0));
+        }, 0);
+      }
+
+      // If totalProfit is 0 or missing, recalculate from items
+      if (txnProfit === 0 && transaction.items && transaction.items.length > 0) {
+        txnProfit = transaction.items.reduce((sum, item) => {
+          return sum + (((((item.sellingPriceAtSale || 0) - (item.costPriceAtSale || 0)) * (item.quantity || 0)) - (item.discount || 0)));
+        }, 0);
+      }
+
+      totalAmount += txnAmount;
+      totalProfit += txnProfit;
+    }
+
+    totalAmount = parseFloat(totalAmount.toFixed(2));
+    totalProfit = parseFloat(totalProfit.toFixed(2));
 
     res.status(200).json({
       totalAmount,
