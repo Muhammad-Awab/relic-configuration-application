@@ -105,6 +105,37 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Root endpoint for testing
+app.get('/', (req, res) => {
+  res.status(200).json({
+    message: 'Advance Inventory System API',
+    version: '1.0.0',
+    status: 'active',
+    routes: {
+      health: '/health',
+      auth: '/api/auth/*',
+      products: '/api/products/*',
+      admin: '/api/admin/*',
+      shopkeeper: '/api/shopkeeper/*',
+      analytics: '/api/analytics/*',
+      transactions: '/api/transactions/*',
+      expenses: '/api/expenses/*'
+    },
+    note: 'All API routes are prefixed with /api'
+  });
+});
+
+// Auth routes redirect helper (for debugging)
+app.all('/auth/*', (req, res) => {
+  res.status(404).json({
+    error: 'Route not found',
+    message: 'Authentication routes are at /api/auth/* (note the /api prefix)',
+    yourRequest: req.originalUrl,
+    correctUrl: `/api${req.originalUrl}`,
+    hint: 'Make sure your frontend REACT_APP_API_URL includes /api at the end'
+  });
+});
+
 // API Routes with rate limiting
 app.use('/api/auth', authLimiter, require('./routes/authRoutes'));
 app.use('/api/products', require('./routes/productRoutes'));
