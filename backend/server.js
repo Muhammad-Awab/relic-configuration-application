@@ -115,6 +115,12 @@ app.use('/api/superadmin', require('./routes/superadminRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 app.use('/api/shopkeeper', require('./routes/shopkeeperRoutes'));
 app.use('/api/templates', require('./routes/businessTypeTemplateRoutes'));
+app.use("/test" , (req , res) => {
+  res.status(200).json({
+    message: "Welcome to the Advance Inventory System API",
+    version: "1.0.0"
+  });
+});
 
 // ==================== 404 HANDLER ====================
 
