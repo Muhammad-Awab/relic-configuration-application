@@ -32,14 +32,42 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(compression({ threshold: 1024 }));
 
 // CORS configuration
+const getAllowedOrigins = () => {
+  const defaultOrigins = ['http://localhost:3000', 'http://localhost:3001', 'http://localhost:5173'];
+  
+  if (process.env.CORS_ORIGIN) {
+    // Split comma-separated origins and trim whitespace
+    const envOrigins = process.env.CORS_ORIGIN.split(',').map(origin => origin.trim());
+    return [...defaultOrigins, ...envOrigins];
+  }
+  
+  return defaultOrigins;
+};
+
 const corsOptions = {
-  origin: process.env.CORS_ORIGIN || ['http://localhost:3000', 'http://localhost:3001'],
+  origin: function (origin, callback) {
+    const allowedOrigins = getAllowedOrigins();
+    
+    // Allow requests with no origin (like mobile apps, Postman, or same-origin)
+    if (!origin) return callback(null, true);
+    
+    if (allowedOrigins.indexOf(origin) !== -1) {
+      callback(null, true);
+    } else {
+      console.log(`CORS blocked origin: ${origin}`);
+      console.log(`Allowed origins: ${allowedOrigins.join(', ')}`);
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
   credentials: true,
   optionsSuccessStatus: 200,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept']
 };
 app.use(cors(corsOptions));
+
+// Handle preflight requests explicitly
+app.options('*', cors(corsOptions));
 
 // Serve QR code images
 app.use('/qrcodes', express.static(path.join(__dirname, 'qrcodes')));

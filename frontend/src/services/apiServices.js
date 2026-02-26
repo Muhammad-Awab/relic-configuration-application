@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const API_BASE_URL = '/api';
+// Use environment variable for API URL, fallback to /api for Vercel rewrites
+const API_BASE_URL = process.env.REACT_APP_API_URL || '/api';
 
 const getAuthHeader = () => ({
   Authorization: `Bearer ${localStorage.getItem('token')}`
