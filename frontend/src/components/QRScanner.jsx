@@ -1,12 +1,13 @@
-import React, { useState, useRef } from 'react';
-import jsQR from 'jsqr';
+import React, { useState, useRef, useEffect } from 'react';
+import { Html5Qrcode } from 'html5-qrcode';
 import axios from 'axios';
 import './QRScanner.css';
 
 const QRScanner = ({ shopId, onSaleComplete }) => {
-  const videoRef = useRef(null);
-  const canvasRef = useRef(null);
+  const html5QrCodeRef = useRef(null);
   const lastScannedRef = useRef('');
+  const scannerIdRef = useRef('qr-reader');
+  
   const [scanning, setScanning] = useState(false);
   const [scannedQR, setScannedQR] = useState('');
   const [product, setProduct] = useState(null);
@@ -21,83 +22,80 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
 
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (html5QrCodeRef.current && scanning) {
+        html5QrCodeRef.current.stop().catch(err => {
+          console.log('Error stopping scanner on unmount:', err);
+        });
+      }
+    };
+  }, [scanning]);
+
   const startScanning = async () => {
     setScanning(true);
     setError('');
     setSuccess('');
     setProduct(null);
     setLoading(false);
-    lastScannedRef.current = ''; // Reset last scanned code
+    lastScannedRef.current = '';
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { 
-          facingMode: 'environment',
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        }
-      });
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        // Wait for video to be ready before starting scan
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current.play();
-          console.log('Camera started, beginning QR scan...');
-          scanQRCode();
-        };
+      // Initialize Html5Qrcode if not already initialized
+      if (!html5QrCodeRef.current) {
+        html5QrCodeRef.current = new Html5Qrcode(scannerIdRef.current);
       }
+
+      const config = {
+        fps: 10,
+        qrbox: { width: 250, height: 250 },
+        aspectRatio: 1.0,
+      };
+
+      // Start scanning
+      await html5QrCodeRef.current.start(
+        { facingMode: "environment" },
+        config,
+        onScanSuccess,
+        onScanError
+      );
+
+      console.log('QR Scanner started successfully');
     } catch (err) {
-      console.error('Camera access error:', err);
+      console.error('Failed to start scanner:', err);
       setError('Failed to access camera. Please check permissions.');
       setScanning(false);
     }
   };
 
-  const scanQRCode = () => {
-    if (!scanning) return;
-    
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-
-    if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
-      const ctx = canvas.getContext('2d');
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      
-      // Use jsQR with inverted options for better detection
-      const code = jsQR(imageData.data, imageData.width, imageData.height, {
-        inversionAttempts: "dontInvert",
-      });
-
-      if (code && code.data && !loading && code.data !== lastScannedRef.current) {
-        // QR Code detected and it's different from the last one!
-        console.log('✓ QR Code detected:', code.data);
-        lastScannedRef.current = code.data;
-        setScannedQR(code.data);
-        setLoading(true); // Prevent multiple detections
-        stopScanning(); // Stop camera while processing
-        searchProduct(code.data);
-        // Don't return - let the frame complete
-      }
-    }
-
-    // Continue scanning if still active
-    if (scanning && !loading) {
-      requestAnimationFrame(scanQRCode);
+  const onScanSuccess = (decodedText, decodedResult) => {
+    // Prevent multiple scans of the same code
+    if (decodedText && !loading && decodedText !== lastScannedRef.current) {
+      console.log('✓ QR Code detected:', decodedText);
+      lastScannedRef.current = decodedText;
+      setScannedQR(decodedText);
+      setLoading(true);
+      searchProduct(decodedText);
     }
   };
 
-  const stopScanning = () => {
+  const onScanError = (errorMessage) => {
+    // Ignore scan errors - they happen continuously while searching for QR codes
+    // Only log unique errors to avoid console spam
+  };
+
+  const stopScanning = async () => {
+    if (html5QrCodeRef.current && scanning) {
+      try {
+        await html5QrCodeRef.current.stop();
+        console.log('Scanner stopped successfully');
+      } catch (err) {
+        console.error('Error stopping scanner:', err);
+      }
+    }
     setScanning(false);
     setLoading(false);
-    if (videoRef.current && videoRef.current.srcObject) {
-      videoRef.current.srcObject.getTracks().forEach(track => track.stop());
-      videoRef.current.srcObject = null;
-    }
   };
 
   const searchProduct = async (barcode) => {
@@ -125,6 +123,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         // Restart scanning after 2 seconds
         setTimeout(() => {
           setError('');
+          lastScannedRef.current = '';
           startScanning();
         }, 2000);
         return;
@@ -152,6 +151,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       // Restart scanning after 2.5 seconds
       setTimeout(() => {
         setError('');
+        lastScannedRef.current = '';
         startScanning();
       }, 2500);
     }
@@ -159,6 +159,11 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
   const recordAutoSale = async (foundProduct, variant) => {
     console.log('Recording auto-sale for:', foundProduct.name, 'Variant:', variant);
+    
+    // Stop scanner while processing sale
+    if (scanning) {
+      await stopScanning();
+    }
     
     try {
       const salePayload = {
@@ -197,6 +202,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         setScannedQR('');
         setSuccess('');
         setError('');
+        lastScannedRef.current = ''; // Reset for next scan
         
         // Restart scanning automatically
         console.log('✓ Restarting camera for next scan...');
@@ -218,6 +224,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       setTimeout(() => {
         setError('');
         setScannedQR('');
+        lastScannedRef.current = '';
         console.log('Restarting camera after error...');
         startScanning();
       }, 3000);
@@ -350,9 +357,13 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
           </div>
         ) : (
           <>
-            <div style={{ position: 'relative', display: 'inline-block', border: '4px solid #27ae60', borderRadius: '8px' }}>
-              <video ref={videoRef} autoPlay playsInline className="video-feed" style={{ display: 'block', maxWidth: '100%', height: 'auto' }} />
-            </div>
+            <div id={scannerIdRef.current} style={{ 
+              margin: '0 auto',
+              maxWidth: '500px',
+              border: '4px solid #27ae60',
+              borderRadius: '8px',
+              overflow: 'hidden'
+            }} />
             <div style={{ 
               textAlign: 'center', 
               marginTop: '15px', 
@@ -373,7 +384,6 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
             </button>
           </>
         )}
-        <canvas ref={canvasRef} style={{ display: 'none' }} />
       </div>
 
       <div className="manual-search-section">

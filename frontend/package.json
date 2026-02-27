@@ -4,15 +4,15 @@
   "description": "Frontend for Inventory Management System",
   "private": true,
   "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
     "axios": "^1.6.0",
-    "react-router-dom": "^6.11.0",
     "chart.js": "^4.2.1",
+    "date-fns": "^2.30.0",
+    "html5-qrcode": "^2.3.8",
+    "react": "^18.2.0",
     "react-chartjs-2": "^5.2.0",
-    "jsqr": "^1.4.0",
-    "zustand": "^4.3.7",
-    "date-fns": "^2.30.0"
+    "react-dom": "^18.2.0",
+    "react-router-dom": "^6.11.0",
+    "zustand": "^4.3.7"
   },
   "devDependencies": {
     "react-scripts": "5.0.1"
