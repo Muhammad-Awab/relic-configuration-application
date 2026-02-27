@@ -340,7 +340,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       setSuccess(`✓ SALE COMPLETE! ${productName} - Rs ${totalAmount}`);
       setLoading(false);
       
-      // Show success message for 2.5 seconds, then restart scanning
+      // Show success message for 2.5 seconds, then keep scanner stopped
       setTimeout(() => {
         setProduct(null);
         setSelectedVariant(null);
@@ -350,10 +350,6 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         setSuccess('');
         setError('');
         lastScannedRef.current = ''; // Reset for next scan
-        
-        // Restart scanning automatically
-        console.log('✓ Restarting camera for next scan...');
-        startScanning();
       }, 2500);
 
       if (onSaleComplete) {
