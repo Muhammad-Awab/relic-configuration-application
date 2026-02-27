@@ -6,7 +6,7 @@ import './QRScanner.css';
 const QRScanner = ({ shopId, onSaleComplete }) => {
   const html5QrCodeRef = useRef(null);
   const lastScannedRef = useRef('');
-  const scannerIdRef = useRef('qr-reader');
+  const scannerId = 'qr-reader'; // Use constant string instead of ref
   
   const [scanning, setScanning] = useState(false);
   const [scannedQR, setScannedQR] = useState('');
@@ -39,7 +39,6 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
     setError('');
     setSuccess('');
     setProduct(null);
-    setLoading(false);
     lastScannedRef.current = '';
 
     // Check if we're on a secure context (HTTPS or localhost)
@@ -48,7 +47,20 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       return;
     }
 
+    // Set scanning state first to show the DOM element
+    setScanning(true);
+    setLoading(false);
+
+    // Wait for DOM to update
+    await new Promise(resolve => setTimeout(resolve, 100));
+
     try {
+      // Check if the DOM element exists
+      const element = document.getElementById(scannerId);
+      if (!element) {
+        throw new Error('Scanner element not found in DOM');
+      }
+
       // Stop and clear any existing scanner instance
       if (html5QrCodeRef.current) {
         try {
@@ -58,13 +70,13 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
             await html5QrCodeRef.current.clear();
           }
         } catch (e) {
-          console.log('Clearing previous scanner instance');
+          console.log('Clearing previous scanner instance:', e);
         }
         html5QrCodeRef.current = null;
       }
 
       // Create new scanner instance
-      html5QrCodeRef.current = new Html5Qrcode(scannerIdRef.current);
+      html5QrCodeRef.current = new Html5Qrcode(scannerId);
 
       // Check for available cameras first
       const devices = await Html5Qrcode.getCameras();
@@ -73,8 +85,6 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       if (!devices || devices.length === 0) {
         throw new Error('No cameras found on this device');
       }
-
-      setScanning(true);
 
       const config = {
         fps: 10,
@@ -108,17 +118,19 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
     } catch (err) {
       console.error('Failed to start scanner:', err);
       
+      const errorMessage = err?.message || err?.toString() || '';
       let errorMsg = 'Failed to access camera. ';
-      if (err.message.includes('Permission')) {
+      
+      if (errorMessage.includes('Permission') || errorMessage.includes('permission')) {
         errorMsg += 'Please allow camera access in your browser settings.';
-      } else if (err.message.includes('NotFoundError')) {
+      } else if (errorMessage.includes('NotFoundError') || errorMessage.includes('not found')) {
         errorMsg += 'No camera found on this device.';
-      } else if (err.message.includes('NotAllowedError')) {
+      } else if (errorMessage.includes('NotAllowedError') || errorMessage.includes('not allowed')) {
         errorMsg += 'Camera permission was denied. Please check your browser settings and allow camera access.';
-      } else if (err.message.includes('NotReadableError')) {
+      } else if (errorMessage.includes('NotReadableError') || errorMessage.includes('not readable')) {
         errorMsg += 'Camera is already in use by another application.';
       } else {
-        errorMsg += err.message || 'Unknown error occurred.';
+        errorMsg += errorMessage || 'Unknown error occurred.';
       }
       
       setError(errorMsg);
@@ -446,7 +458,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
           </div>
         ) : (
           <>
-            <div id={scannerIdRef.current} style={{ 
+            <div id={scannerId} style={{ 
               margin: '0 auto',
               maxWidth: '500px',
               border: '4px solid #27ae60',
