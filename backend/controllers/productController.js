@@ -406,16 +406,13 @@ exports.addProduct = async (req, res) => {
       return res.status(404).json({ message: 'Shop not found' });
     }
 
-    if (!hasSupplierFields(req.body) || req.body.supplier === null) {
-      return res.status(400).json({
-        message: 'Supplier name, phone, email, address, and suppliesProducts are required'
-      });
-    }
-
-    try {
-      getSupplierUpdate(req.body);
-    } catch (error) {
-      return res.status(400).json({ message: error.message });
+    // Validate supplier only if provided (optional now)
+    if (hasSupplierFields(req.body)) {
+      try {
+        getSupplierUpdate(req.body);
+      } catch (error) {
+        return res.status(400).json({ message: error.message });
+      }
     }
 
     const missingFields = getMissingRequiredFields(shopDoc.businessType, req.body);

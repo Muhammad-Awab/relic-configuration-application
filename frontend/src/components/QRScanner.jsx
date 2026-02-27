@@ -168,6 +168,13 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       const errorMsg = err.response?.data?.message || err.message || 'Failed to record sale';
       setError(`Sale failed: ${errorMsg}`);
       setLoading(false);
+      // Resume scanning even on error so user can try again
+      setTimeout(() => {
+        if (scanning) {
+          console.log('Resuming QR scanning after error...');
+          scanQRCode();
+        }
+      }, 2000);
     }
   };
 
