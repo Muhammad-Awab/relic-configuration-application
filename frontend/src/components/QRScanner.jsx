@@ -25,27 +25,56 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (html5QrCodeRef.current && scanning) {
-        html5QrCodeRef.current.stop().catch(err => {
+      if (html5QrCodeRef.current) {
+        html5QrCodeRef.current.stop().then(() => {
+          html5QrCodeRef.current.clear();
+        }).catch(err => {
           console.log('Error stopping scanner on unmount:', err);
         });
       }
     };
-  }, [scanning]);
+  }, []);
 
   const startScanning = async () => {
-    setScanning(true);
     setError('');
     setSuccess('');
     setProduct(null);
     setLoading(false);
     lastScannedRef.current = '';
 
+    // Check if we're on a secure context (HTTPS or localhost)
+    if (!window.isSecureContext && window.location.hostname !== 'localhost') {
+      setError('Camera access requires HTTPS. Please use a secure connection or localhost for development.');
+      return;
+    }
+
     try {
-      // Initialize Html5Qrcode if not already initialized
-      if (!html5QrCodeRef.current) {
-        html5QrCodeRef.current = new Html5Qrcode(scannerIdRef.current);
+      // Stop and clear any existing scanner instance
+      if (html5QrCodeRef.current) {
+        try {
+          const state = await html5QrCodeRef.current.getState();
+          if (state === 2) { // Scanner is running
+            await html5QrCodeRef.current.stop();
+            await html5QrCodeRef.current.clear();
+          }
+        } catch (e) {
+          console.log('Clearing previous scanner instance');
+        }
+        html5QrCodeRef.current = null;
       }
+
+      // Create new scanner instance
+      html5QrCodeRef.current = new Html5Qrcode(scannerIdRef.current);
+
+      // Check for available cameras first
+      const devices = await Html5Qrcode.getCameras();
+      console.log('Available cameras:', devices);
+      
+      if (!devices || devices.length === 0) {
+        throw new Error('No cameras found on this device');
+      }
+
+      setScanning(true);
 
       const config = {
         fps: 10,
@@ -53,9 +82,23 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         aspectRatio: 1.0,
       };
 
+      // Try to use back camera first, fallback to any camera
+      let cameraId = { facingMode: "environment" };
+      
+      // If there are multiple cameras, prefer the back camera
+      if (devices.length > 1) {
+        const backCamera = devices.find(device => 
+          device.label.toLowerCase().includes('back') || 
+          device.label.toLowerCase().includes('rear')
+        );
+        if (backCamera) {
+          cameraId = backCamera.id;
+        }
+      }
+
       // Start scanning
       await html5QrCodeRef.current.start(
-        { facingMode: "environment" },
+        cameraId,
         config,
         onScanSuccess,
         onScanError
@@ -64,8 +107,23 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       console.log('QR Scanner started successfully');
     } catch (err) {
       console.error('Failed to start scanner:', err);
-      setError('Failed to access camera. Please check permissions.');
+      
+      let errorMsg = 'Failed to access camera. ';
+      if (err.message.includes('Permission')) {
+        errorMsg += 'Please allow camera access in your browser settings.';
+      } else if (err.message.includes('NotFoundError')) {
+        errorMsg += 'No camera found on this device.';
+      } else if (err.message.includes('NotAllowedError')) {
+        errorMsg += 'Camera permission was denied. Please check your browser settings and allow camera access.';
+      } else if (err.message.includes('NotReadableError')) {
+        errorMsg += 'Camera is already in use by another application.';
+      } else {
+        errorMsg += err.message || 'Unknown error occurred.';
+      }
+      
+      setError(errorMsg);
       setScanning(false);
+      html5QrCodeRef.current = null;
     }
   };
 
@@ -86,13 +144,18 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
   };
 
   const stopScanning = async () => {
-    if (html5QrCodeRef.current && scanning) {
+    if (html5QrCodeRef.current) {
       try {
-        await html5QrCodeRef.current.stop();
+        const state = await html5QrCodeRef.current.getState();
+        if (state === 2) { // Scanner is running
+          await html5QrCodeRef.current.stop();
+        }
+        await html5QrCodeRef.current.clear();
         console.log('Scanner stopped successfully');
       } catch (err) {
         console.error('Error stopping scanner:', err);
       }
+      html5QrCodeRef.current = null;
     }
     setScanning(false);
     setLoading(false);
@@ -338,7 +401,33 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
     <div className="qr-scanner-container">
       <h2>Point of Sale - QR Scanner</h2>
 
-      {error && <div className="error-message" style={{fontSize: '16px', padding: '15px', fontWeight: 'bold'}}>{error}</div>}
+      {error && (
+        <>
+          <div className="error-message" style={{fontSize: '16px', padding: '15px', fontWeight: 'bold'}}>
+            {error}
+          </div>
+          {error.includes('permission') || error.includes('Permission') || error.includes('denied') ? (
+            <div style={{ 
+              backgroundColor: '#fff3cd', 
+              border: '1px solid #ffc107', 
+              borderRadius: '8px', 
+              padding: '15px', 
+              marginBottom: '20px',
+              fontSize: '14px'
+            }}>
+              <strong>📱 How to Enable Camera Access:</strong>
+              <ul style={{ marginTop: '10px', paddingLeft: '20px' }}>
+                <li>Look for a camera icon in your browser's address bar</li>
+                <li>Click it and select "Allow" for camera access</li>
+                <li>If using Chrome: Settings → Privacy and Security → Site Settings → Camera</li>
+                <li>If using Firefox: Click the lock icon → Permissions → Camera → Allow</li>
+                <li>Make sure no other app is using the camera</li>
+                <li>Try refreshing the page after allowing permissions</li>
+              </ul>
+            </div>
+          ) : null}
+        </>
+      )}
       {success && <div className="success-message" style={{fontSize: '18px', padding: '15px', fontWeight: 'bold'}}>{success}</div>}
 
       <div className="scanner-section">
