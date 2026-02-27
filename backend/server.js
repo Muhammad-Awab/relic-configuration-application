@@ -79,7 +79,9 @@ if (process.env.NODE_ENV === 'production') {
 
 // ==================== DATABASE CONNECTION ====================
 
+const isServerless = Boolean(process.env.VERCEL);
 let isDBConnected = false;
+let dbInitPromise = null;
 
 const initializeDB = async () => {
   try {
@@ -90,9 +92,29 @@ const initializeDB = async () => {
     console.log('[SERVER] Database connection initialized');
   } catch (error) {
     console.error('[SERVER] Database initialization error:', error.message);
+    if (isServerless) {
+      throw error;
+    }
     process.exit(1);
   }
 };
+
+const ensureDBConnection = async (req, res, next) => {
+  try {
+    if (!dbInitPromise) {
+      dbInitPromise = initializeDB();
+    }
+    await dbInitPromise;
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+};
+
+// Ensure DB connection in serverless environments before handling routes
+if (isServerless) {
+  app.use(ensureDBConnection);
+}
 
 // ==================== ROUTES ====================
 
@@ -171,16 +193,26 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 const NODE_ENV = process.env.NODE_ENV || 'development';
 
-const server = app.listen(PORT, async () => {
-  await initializeDB();
-  console.log(`[SERVER] Running in ${NODE_ENV} mode on port ${PORT}`);
-});
+let server = null;
+
+if (!isServerless) {
+  server = app.listen(PORT, async () => {
+    await initializeDB();
+    console.log(`[SERVER] Running in ${NODE_ENV} mode on port ${PORT}`);
+  });
+} else {
+  console.log('[SERVER] Running in serverless mode');
+}
 
 // ==================== GRACEFUL SHUTDOWN ====================
 
 const gracefulShutdown = async (signal) => {
   console.log(`\n[SERVER] ${signal} received, shutting down gracefully...`);
   
+  if (!server) {
+    process.exit(0);
+  }
+
   server.close(async () => {
     console.log('[SERVER] HTTP server closed');
     
@@ -215,3 +247,5 @@ process.on('unhandledRejection', (reason, promise) => {
   console.error('[FATAL] Unhandled Rejection at:', promise, 'reason:', reason);
   process.exit(1);
 });
+
+module.exports = app;
