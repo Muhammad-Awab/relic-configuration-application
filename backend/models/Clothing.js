@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const SupplierInfoSchema = require('./SupplierInfo');
 
 const VariantSchema = new mongoose.Schema(
   {
@@ -14,7 +15,7 @@ const VariantSchema = new mongoose.Schema(
   },
   { _id: false }
 );
-
+//
 const ClothingSchema = new mongoose.Schema(
   {
     shop: {
@@ -36,6 +37,7 @@ const ClothingSchema = new mongoose.Schema(
     defaultUnit: { type: String, default: 'piece' },
 
     supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
+    supplier: { type: SupplierInfoSchema, default: null },
     lowStockAlert: { type: Number, default: 2 }
   },
   { timestamps: true }

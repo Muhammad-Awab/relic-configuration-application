@@ -12,6 +12,7 @@ const SupplierSchema = new mongoose.Schema(
     phone: { type: String, default: null, trim: true },
     email: { type: String, default: null, trim: true },
     address: { type: String, default: null, trim: true },
+    suppliesProducts: { type: [String], default: [] },
     notes: { type: String, default: '' },
     isActive: { type: Boolean, default: true }
   },

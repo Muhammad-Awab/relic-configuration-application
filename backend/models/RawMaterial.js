@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const SupplierInfoSchema = require('./SupplierInfo');
 
 const RawMaterialSchema = new mongoose.Schema(
   {
@@ -20,6 +21,7 @@ const RawMaterialSchema = new mongoose.Schema(
     stockQuantity: { type: Number, default: 0, min: 0 },
 
     supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
+    supplier: { type: SupplierInfoSchema, default: null },
     reorderLevel: { type: Number, default: 5 }
   },
   { timestamps: true }

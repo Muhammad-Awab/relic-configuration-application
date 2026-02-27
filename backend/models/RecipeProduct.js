@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const SupplierInfoSchema = require('./SupplierInfo');
 
 const RecipeProductSchema = new mongoose.Schema(
   {
@@ -13,6 +14,8 @@ const RecipeProductSchema = new mongoose.Schema(
     category: { type: String, default: null },
     barcode: { type: String, default: null },
     qrCodeUrl: { type: String, default: null },
+
+    supplier: { type: SupplierInfoSchema, default: null },
 
     ingredients: {
       type: [

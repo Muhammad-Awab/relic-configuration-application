@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const SupplierInfoSchema = require('./SupplierInfo');
 
 const PurchaseHistorySchema = new mongoose.Schema(
   {
@@ -37,6 +38,7 @@ const ProductSchema = new mongoose.Schema(
     },
 
     supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
+    supplier: { type: SupplierInfoSchema, default: null },
     lowStockAlert: { type: Number, default: 5 },
 
     expiryDate: { type: Date, default: null },

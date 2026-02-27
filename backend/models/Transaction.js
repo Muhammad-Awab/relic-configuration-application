@@ -17,7 +17,7 @@ const saleItemSchema = new mongoose.Schema({
     required: [true, 'Quantity is required'],
     min: [1, 'Quantity must be at least 1']
   },
-  costPriceAtSale: {
+  costPriceAtSale: {///
     type: Number,
     required: [true, 'Cost price at sale is required'],
     min: [0, 'Cost price cannot be negative']

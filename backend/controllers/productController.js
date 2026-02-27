@@ -27,21 +27,6 @@ const getBaseUrl = (req) => {
   return process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`;
 };
 
-const assignFallbackBarcode = (businessType, product) => {
-  if (businessType === 'recipe') {
-    if (!product.barcode) {
-      product.barcode = `RP-${product._id}`;
-    }
-    return;
-  }
-
-  if (businessType === 'product' || businessType === 'wholesale') {
-    if (!product.barcode && product.sku) {
-      product.barcode = product.sku;
-    }
-  }
-};
-
 const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) => {
   let needsSave = false;
 
@@ -52,11 +37,6 @@ const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) 
     let variantsUpdated = false;
 
     for (const variant of product.variants || []) {
-      if (!variant.barcode && variant.sku) {
-        variant.barcode = variant.sku;
-        variantsUpdated = true;
-      }
-
       const previousVariant = prevVariants.get(variant.sku);
       const barcodeChanged = !previousVariant || previousVariant.barcode !== variant.barcode;
 
@@ -87,7 +67,12 @@ const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) 
     return needsSave;
   }
 
-  assignFallbackBarcode(businessType, product);
+  // For recipe products, assign fallback barcode if needed
+  if (businessType === 'recipe' && !product.barcode) {
+    product.barcode = `RP-${product._id}`;
+    needsSave = true;
+  }
+
   const barcodeChanged = !previousProduct || previousProduct.barcode !== product.barcode;
 
   if (product.barcode && (!product.qrCodeUrl || barcodeChanged)) {
@@ -112,6 +97,16 @@ const PRICE_FIELDS_REQUIRE_POSITIVE = new Set([
   'costPricePerUnit',
   'retailPricePerUnit'
 ]);
+
+const SUPPLIER_FIELD_ALIASES = [
+  'supplierName',
+  'supplierPhone',
+  'supplierContactNumber',
+  'supplierEmail',
+  'supplierAddress',
+  'supplierSuppliesProducts',
+  'supplierProducts'
+];
 
 const isMissingRequiredField = (field, value) => {
   if (value === undefined || value === null) return true;
@@ -139,40 +134,130 @@ const getMissingRequiredFields = (businessType, body) => {
   return requiredFields.filter((field) => isMissingRequiredField(field, body[field]));
 };
 
-const resolveSupplierId = async (shopId, supplierName) => {
+const hasSupplierFields = (input) => {
+  if (!input || typeof input !== 'object') return false;
+  if (Object.prototype.hasOwnProperty.call(input, 'supplier')) return true;
+  return SUPPLIER_FIELD_ALIASES.some((key) => Object.prototype.hasOwnProperty.call(input, key));
+};
+
+const normalizeSuppliesProducts = (value) => {
+  if (typeof value === 'string') {
+    return value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  return [];
+};
+
+const normalizeSupplierPayload = (input) => {
+  const supplierObj = input?.supplier && typeof input.supplier === 'object' ? input.supplier : null;
+  const name = supplierObj?.name ?? input?.supplierName ?? null;
+  const phone = supplierObj?.phone ?? input?.supplierPhone ?? input?.supplierContactNumber ?? null;
+  const email = supplierObj?.email ?? input?.supplierEmail ?? null;
+  const address = supplierObj?.address ?? input?.supplierAddress ?? null;
+  const suppliesProductsRaw =
+    supplierObj?.suppliesProducts ?? input?.supplierSuppliesProducts ?? input?.supplierProducts ?? null;
+  const suppliesProducts = normalizeSuppliesProducts(suppliesProductsRaw);
+
+  return {
+    name: typeof name === 'string' ? name.trim() : name,
+    phone: typeof phone === 'string' ? phone.trim() : phone,
+    email: typeof email === 'string' ? email.trim() : email,
+    address: typeof address === 'string' ? address.trim() : address,
+    suppliesProducts
+  };
+};
+
+const validateSupplierPayload = (supplierInfo) => {
+  if (!supplierInfo) {
+    throw new Error('Supplier information is required');
+  }
+  const { name, phone, email, address, suppliesProducts } = supplierInfo;
+  if (!name || !phone || !email || !address || !Array.isArray(suppliesProducts) || suppliesProducts.length === 0) {
+    throw new Error('Supplier name, phone, email, address, and suppliesProducts are required');
+  }
+};
+
+const getSupplierUpdate = (body) => {
+  if (!hasSupplierFields(body)) {
+    return { update: {}, supplierInfo: undefined };
+  }
+
+  if (body?.supplier === null) {
+    return { update: { supplier: null }, supplierInfo: null };
+  }
+
+  const supplierInfo = normalizeSupplierPayload(body);
+  validateSupplierPayload(supplierInfo);
+  return { update: { supplier: supplierInfo }, supplierInfo };
+};
+
+const resolveSupplierId = async (shopId, supplierInfo) => {
+  const supplierName = supplierInfo?.name;
   if (!supplierName) return null;
   const existing = await Supplier.findOne({ shop: shopId, name: supplierName });
-  if (existing) return existing._id;
-  const supplier = new Supplier({ shop: shopId, name: supplierName });
+  if (existing) {
+    const updates = {
+      phone: supplierInfo.phone,
+      email: supplierInfo.email,
+      address: supplierInfo.address,
+      suppliesProducts: supplierInfo.suppliesProducts
+    };
+    let hasChanges = false;
+    Object.entries(updates).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && existing[key] !== value) {
+        existing[key] = value;
+        hasChanges = true;
+      }
+    });
+    if (hasChanges) {
+      await existing.save();
+    }
+    return existing._id;
+  }
+  const supplier = new Supplier({
+    shop: shopId,
+    name: supplierInfo.name,
+    phone: supplierInfo.phone,
+    email: supplierInfo.email,
+    address: supplierInfo.address,
+    suppliesProducts: supplierInfo.suppliesProducts
+  });
   await supplier.save();
   return supplier._id;
 };
 
 const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}) => {
-  const supplierName = body.supplierName;
+  const { update: supplierUpdate, supplierInfo } = getSupplierUpdate(body);
   let supplierId;
 
-  if (supplierName !== undefined) {
-    if (supplierName) {
-      supplierId = await resolveSupplierId(shopId, supplierName);
-    } else if (!options.isUpdate) {
-      supplierId = null;
-    }
+  if (supplierInfo === null) {
+    supplierId = null;
+  } else if (supplierInfo) {
+    supplierId = await resolveSupplierId(shopId, supplierInfo);
   }
 
   if (businessType === 'product') {
+    // Assign fallback barcode: use SKU if no barcode provided
+    const barcode = body.barcode || body.sku || null;
+    
     return {
       shop: shopId,
       name: body.name,
       category: body.category,
       brand: body.brand || null,
       sku: body.sku,
-      barcode: body.barcode || null,
+      barcode,
       costPrice: body.costPrice,
       sellingPrice: body.sellingPrice,
       stockQuantity: body.stockQuantity || 0,
       unit: body.unit || 'piece',
       ...(supplierId !== undefined && { supplierId }),
+      ...supplierUpdate,
       lowStockAlert: body.lowStockAlert ?? 5,
       expiryDate: body.expiryDate || null,
       batchNumber: body.batchNumber || null,
@@ -182,6 +267,13 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
   }
 
   if (businessType === 'clothing') {
+    // Process variants and assign fallback barcodes
+    const variants = Array.isArray(body.variants) ? body.variants.map(variant => ({
+      ...variant,
+      // Use SKU as fallback barcode for variants if barcode not provided
+      barcode: variant.barcode || variant.sku || null
+    })) : [];
+    
     return {
       shop: shopId,
       name: body.name,
@@ -189,9 +281,10 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       brand: body.brand || null,
       barcode: body.barcode || null,
       description: body.description || '',
-      variants: Array.isArray(body.variants) ? body.variants : [],
+      variants,
       defaultUnit: body.defaultUnit || 'piece',
       ...(supplierId !== undefined && { supplierId }),
+      ...supplierUpdate,
       lowStockAlert: body.lowStockAlert ?? 2
     };
   }
@@ -222,12 +315,24 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
         });
 
         if (!rawMaterial) {
+          const ingredientSupplierInfo = hasSupplierFields(ingredient)
+            ? normalizeSupplierPayload(ingredient)
+            : null;
+          if (ingredientSupplierInfo) {
+            validateSupplierPayload(ingredientSupplierInfo);
+          }
+          const ingredientSupplierId = ingredientSupplierInfo
+            ? await resolveSupplierId(shopId, ingredientSupplierInfo)
+            : null;
+
           rawMaterial = new RawMaterial({
             shop: shopId,
             name: ingredient.rawMaterialName,
             unit: ingredient.unit,
             costPerUnit: ingredient.costPerUnit,
-            stockQuantity: ingredient.stockQuantity || 0
+            stockQuantity: ingredient.stockQuantity || 0,
+            ...(ingredientSupplierId !== null && { supplierId: ingredientSupplierId }),
+            ...(ingredientSupplierInfo && { supplier: ingredientSupplierInfo })
           });
           await rawMaterial.save();
         }
@@ -251,18 +356,22 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       ingredients: normalizedIngredients,
       sellingPrice: body.sellingPrice,
       wastePercentage: body.wastePercentage ?? 0,
-      yield: body.yield ?? 1
+      yield: body.yield ?? 1,
+      ...supplierUpdate
     };
   }
 
   if (businessType === 'wholesale') {
+    // Assign fallback barcode: use SKU if no barcode provided
+    const barcode = body.barcode || body.sku || null;
+    
     return {
       shop: shopId,
       name: body.name,
       category: body.category,
       brand: body.brand || null,
       sku: body.sku,
-      barcode: body.barcode || null,
+      barcode,
       unit: body.unit || 'piece',
       bulkUnit: body.bulkUnit || 'carton',
       piecesPerBulk: body.piecesPerBulk ?? 24,
@@ -273,7 +382,8 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       lowStockAlert: body.lowStockAlert ?? 10,
       minWholesaleQty: body.minWholesaleQty ?? 10,
       minBulkQty: body.minBulkQty ?? 1,
-      ...(supplierId !== undefined && { supplierId })
+      ...(supplierId !== undefined && { supplierId }),
+      ...supplierUpdate
     };
   }
 
@@ -294,6 +404,18 @@ exports.addProduct = async (req, res) => {
     const shopDoc = await Shop.findById(shop).lean();
     if (!shopDoc) {
       return res.status(404).json({ message: 'Shop not found' });
+    }
+
+    if (!hasSupplierFields(req.body) || req.body.supplier === null) {
+      return res.status(400).json({
+        message: 'Supplier name, phone, email, address, and suppliesProducts are required'
+      });
+    }
+
+    try {
+      getSupplierUpdate(req.body);
+    } catch (error) {
+      return res.status(400).json({ message: error.message });
     }
 
     const missingFields = getMissingRequiredFields(shopDoc.businessType, req.body);
@@ -328,7 +450,8 @@ exports.addProduct = async (req, res) => {
       product
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    const status = error.message && error.message.toLowerCase().includes('supplier') ? 400 : 500;
+    res.status(status).json({ message: error.message });
   }
 };
 
@@ -419,7 +542,8 @@ exports.getAllProducts = async (req, res) => {
       products: enrichedProducts
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    const status = error.message && error.message.toLowerCase().includes('supplier') ? 400 : 500;
+    res.status(status).json({ message: error.message });
   }
 };
 

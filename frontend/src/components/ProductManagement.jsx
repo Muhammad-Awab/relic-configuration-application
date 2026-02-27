@@ -83,6 +83,15 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       base.wholesaleTiers = [];
     }
 
+    // Initialize supplier fields
+    base.supplier = {
+      name: '',
+      phone: '',
+      email: '',
+      address: '',
+      suppliesProducts: ''
+    };
+
     return base;
   };
 
@@ -139,6 +148,16 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
     });
   };
 
+  const handleSupplierChange = (field, value) => {
+    setFormData({
+      ...formData,
+      supplier: {
+        ...(formData.supplier || {}),
+        [field]: value
+      }
+    });
+  };
+
   const handleVariantChange = (index, field, value) => {
     const updated = [...(formData.variants || [])];
     const numericFields = ['costPrice', 'sellingPrice', 'stockQuantity'];
@@ -173,10 +192,24 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
   const handleIngredientChange = (index, field, value) => {
     const updated = [...(formData.ingredients || [])];
     const numericFields = ['qty', 'costPerUnit', 'stockQuantity'];
-    updated[index] = {
-      ...updated[index],
-      [field]: numericFields.includes(field) ? (value === '' ? 0 : parseFloat(value)) : value
-    };
+    
+    // Handle nested supplier fields
+    if (field.startsWith('supplier.')) {
+      const supplierField = field.split('.')[1];
+      updated[index] = {
+        ...updated[index],
+        supplier: {
+          ...(updated[index].supplier || {}),
+          [supplierField]: value
+        }
+      };
+    } else {
+      updated[index] = {
+        ...updated[index],
+        [field]: numericFields.includes(field) ? (value === '' ? 0 : parseFloat(value)) : value
+      };
+    }
+    
     setFormData({ ...formData, ingredients: updated });
   };
 
@@ -187,7 +220,14 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       rawMaterialName: '',
       unit: 'kg',
       costPerUnit: 0,
-      qty: 0
+      qty: 0,
+      supplier: {
+        name: '',
+        phone: '',
+        email: '',
+        address: '',
+        suppliesProducts: ''
+      }
     });
     setFormData({ ...formData, ingredients: updated });
   };
@@ -224,11 +264,23 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
     setEditingId(product._id);
     setShowForm(true);
 
+    // Extract supplier info from product
+    const supplier = product.supplier ? {
+      name: product.supplier.name || '',
+      phone: product.supplier.phone || '',
+      email: product.supplier.email || '',
+      address: product.supplier.address || '',
+      suppliesProducts: Array.isArray(product.supplier.suppliesProducts) 
+        ? product.supplier.suppliesProducts.join(', ') 
+        : (product.supplier.suppliesProducts || '')
+    } : base.supplier;
+
     if (businessType === 'clothing') {
       setFormData({
         ...base,
         ...product,
-        variants: product.variants || []
+        variants: product.variants || [],
+        supplier
       });
       return;
     }
@@ -244,8 +296,16 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
           qty: ing.qty ?? 0,
           rawMaterialName: ing.rawMaterialName || '',
           unit: ing.unit || 'kg',
-          costPerUnit: ing.costPerUnit ?? 0
-        }))
+          costPerUnit: ing.costPerUnit ?? 0,
+          supplier: ing.supplier || {
+            name: '',
+            phone: '',
+            email: '',
+            address: '',
+            suppliesProducts: ''
+          }
+        })),
+        supplier
       });
       return;
     }
@@ -254,12 +314,13 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       setFormData({
         ...base,
         ...product,
-        wholesaleTiers: product.wholesaleTiers || []
+        wholesaleTiers: product.wholesaleTiers || [],
+        supplier
       });
       return;
     }
 
-    setFormData({ ...base, ...product });
+    setFormData({ ...base, ...product, supplier });
   };
 
   const handleSubmit = async (e) => {
@@ -275,9 +336,21 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
     setLoading(true);
 
     try {
+      // Prepare supplier data
+      const supplierData = formData.supplier && formData.supplier.name ? {
+        name: formData.supplier.name.trim(),
+        phone: formData.supplier.phone.trim(),
+        email: formData.supplier.email.trim(),
+        address: formData.supplier.address.trim(),
+        suppliesProducts: typeof formData.supplier.suppliesProducts === 'string'
+          ? formData.supplier.suppliesProducts.split(',').map(s => s.trim()).filter(Boolean)
+          : (formData.supplier.suppliesProducts || [])
+      } : null;
+
       const submitData = {
         ...formData,
-        shop: shopId
+        shop: shopId,
+        supplier: supplierData
       };
 
       if (editingId) {
@@ -584,59 +657,114 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
                 <p style={{ color: '#666', marginTop: '10px' }}>No ingredients added yet.</p>
               ) : (
                 (formData.ingredients || []).map((ingredient, idx) => (
-                  <div key={`ingredient-${idx}`} className="form-row" style={{ marginTop: '10px' }}>
-                    <div className="form-group">
-                      <label>Raw Material ID (optional)</label>
-                      <input
-                        type="text"
-                        value={ingredient.rawMaterialId || ''}
-                        onChange={(e) => handleIngredientChange(idx, 'rawMaterialId', e.target.value)}
-                        placeholder="Existing raw material id"
-                      />
+                  <div key={`ingredient-${idx}`} style={{ marginTop: '15px', padding: '15px', border: '1px solid #ddd', borderRadius: '5px' }}>
+                    <h4 style={{ marginBottom: '10px', color: '#333' }}>Ingredient #{idx + 1}</h4>
+                    <div className="form-row">
+                      <div className="form-group">
+                        <label>Raw Material ID (optional)</label>
+                        <input
+                          type="text"
+                          value={ingredient.rawMaterialId || ''}
+                          onChange={(e) => handleIngredientChange(idx, 'rawMaterialId', e.target.value)}
+                          placeholder="Existing raw material id"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>Raw Material Name</label>
+                        <input
+                          type="text"
+                          value={ingredient.rawMaterialName || ''}
+                          onChange={(e) => handleIngredientChange(idx, 'rawMaterialName', e.target.value)}
+                          placeholder="Flour"
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>Unit</label>
+                        <select
+                          value={ingredient.unit || 'kg'}
+                          onChange={(e) => handleIngredientChange(idx, 'unit', e.target.value)}
+                        >
+                          {['kg', 'gram', 'liter', 'ml', 'piece'].map((unit) => (
+                            <option key={unit} value={unit}>{unit}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="form-group">
+                        <label>Cost Per Unit</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={ingredient.costPerUnit || 0}
+                          onChange={(e) => handleIngredientChange(idx, 'costPerUnit', e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>Qty Used</label>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={ingredient.qty || 0}
+                          onChange={(e) => handleIngredientChange(idx, 'qty', e.target.value)}
+                        />
+                      </div>
                     </div>
-                    <div className="form-group">
-                      <label>Raw Material Name</label>
-                      <input
-                        type="text"
-                        value={ingredient.rawMaterialName || ''}
-                        onChange={(e) => handleIngredientChange(idx, 'rawMaterialName', e.target.value)}
-                        placeholder="Flour"
-                      />
+                    
+                    <div style={{ marginTop: '10px', padding: '10px', backgroundColor: '#f9f9f9', borderRadius: '5px' }}>
+                      <h5 style={{ marginBottom: '10px', fontSize: '14px', color: '#555' }}>Supplier Info (for new raw materials)</h5>
+                      <div className="form-row">
+                        <div className="form-group">
+                          <label>Supplier Name</label>
+                          <input
+                            type="text"
+                            value={ingredient.supplier?.name || ''}
+                            onChange={(e) => handleIngredientChange(idx, 'supplier.name', e.target.value)}
+                            placeholder="ABC Suppliers"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Phone</label>
+                          <input
+                            type="text"
+                            value={ingredient.supplier?.phone || ''}
+                            onChange={(e) => handleIngredientChange(idx, 'supplier.phone', e.target.value)}
+                            placeholder="0300-1234567"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Email</label>
+                          <input
+                            type="email"
+                            value={ingredient.supplier?.email || ''}
+                            onChange={(e) => handleIngredientChange(idx, 'supplier.email', e.target.value)}
+                            placeholder="supplier@example.com"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Address</label>
+                          <input
+                            type="text"
+                            value={ingredient.supplier?.address || ''}
+                            onChange={(e) => handleIngredientChange(idx, 'supplier.address', e.target.value)}
+                            placeholder="123 Main St"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Products Supplied</label>
+                          <input
+                            type="text"
+                            value={ingredient.supplier?.suppliesProducts || ''}
+                            onChange={(e) => handleIngredientChange(idx, 'supplier.suppliesProducts', e.target.value)}
+                            placeholder="Flour, Rice, Sugar"
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <div className="form-group">
-                      <label>Unit</label>
-                      <select
-                        value={ingredient.unit || 'kg'}
-                        onChange={(e) => handleIngredientChange(idx, 'unit', e.target.value)}
-                      >
-                        {['kg', 'gram', 'liter', 'ml', 'piece'].map((unit) => (
-                          <option key={unit} value={unit}>{unit}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="form-group">
-                      <label>Cost Per Unit</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={ingredient.costPerUnit || 0}
-                        onChange={(e) => handleIngredientChange(idx, 'costPerUnit', e.target.value)}
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Qty Used</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={ingredient.qty || 0}
-                        onChange={(e) => handleIngredientChange(idx, 'qty', e.target.value)}
-                      />
-                    </div>
-                    <div className="form-group" style={{ alignSelf: 'flex-end' }}>
+                    
+                    <div style={{ marginTop: '10px' }}>
                       <button type="button" className="btn-danger" onClick={() => removeIngredient(idx)}>
-                        Remove
+                        Remove Ingredient
                       </button>
                     </div>
                   </div>
@@ -712,6 +840,70 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
             </div>
           )}
 
+          <div className="form-section">
+            <h3>Supplier Information {!editingId && '*'}</h3>
+            <p style={{ color: '#666', fontSize: '12px', marginBottom: '10px' }}>
+              {editingId ? 'Update supplier details (optional on edit)' : 'Supplier information is required for new products'}
+            </p>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Supplier Name {!editingId && '*'}</label>
+                <input
+                  type="text"
+                  value={formData.supplier?.name || ''}
+                  onChange={(e) => handleSupplierChange('name', e.target.value)}
+                  placeholder="ABC Traders"
+                  required={!editingId}
+                />
+              </div>
+              <div className="form-group">
+                <label>Contact Phone {!editingId && '*'}</label>
+                <input
+                  type="text"
+                  value={formData.supplier?.phone || ''}
+                  onChange={(e) => handleSupplierChange('phone', e.target.value)}
+                  placeholder="0300-1234567"
+                  required={!editingId}
+                />
+              </div>
+              <div className="form-group">
+                <label>Email {!editingId && '*'}</label>
+                <input
+                  type="email"
+                  value={formData.supplier?.email || ''}
+                  onChange={(e) => handleSupplierChange('email', e.target.value)}
+                  placeholder="supplier@example.com"
+                  required={!editingId}
+                />
+              </div>
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Address {!editingId && '*'}</label>
+                <textarea
+                  value={formData.supplier?.address || ''}
+                  onChange={(e) => handleSupplierChange('address', e.target.value)}
+                  placeholder="123 Main Street, City"
+                  rows="2"
+                  required={!editingId}
+                />
+              </div>
+              <div className="form-group">
+                <label>Products Supplied {!editingId && '*'}</label>
+                <input
+                  type="text"
+                  value={formData.supplier?.suppliesProducts || ''}
+                  onChange={(e) => handleSupplierChange('suppliesProducts', e.target.value)}
+                  placeholder="Rice, Flour, Sugar (comma-separated)"
+                  required={!editingId}
+                />
+                <small style={{ display: 'block', marginTop: '5px', color: '#666' }}>
+                  Enter product names separated by commas
+                </small>
+              </div>
+            </div>
+          </div>
+
           <div className="form-actions">
             <button type="submit" disabled={loading} className="btn-primary">
               {loading ? 'Saving...' : 'Save Product'}
@@ -745,6 +937,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
                 <th>Category</th>
                 <th>Stock</th>
                 <th>Price</th>
+                <th>Supplier</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -755,6 +948,16 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
                   <td>{product.category || '-'}</td>
                   <td>{getStockDisplay(product)}</td>
                   <td>{getPriceDisplay(product)}</td>
+                  <td>
+                    {product.supplier?.name ? (
+                      <div style={{ fontSize: '12px' }}>
+                        <div style={{ fontWeight: '500' }}>{product.supplier.name}</div>
+                        <div style={{ color: '#666' }}>{product.supplier.phone}</div>
+                      </div>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
                   <td>
                     <button
                       onClick={() => handleEdit(product)}

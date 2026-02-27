@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const SupplierInfoSchema = require('./SupplierInfo');
 
 const TierPriceSchema = new mongoose.Schema(
   {
@@ -40,7 +41,8 @@ const WholesaleSchema = new mongoose.Schema(
     minWholesaleQty: { type: Number, default: 10 },
     minBulkQty: { type: Number, default: 1 },
 
-    supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null }
+    supplierId: { type: mongoose.Schema.Types.ObjectId, ref: 'Supplier', default: null },
+    supplier: { type: SupplierInfoSchema, default: null }
   },
   { timestamps: true }
 );
