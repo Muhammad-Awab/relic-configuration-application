@@ -83,7 +83,15 @@ const isServerless = Boolean(process.env.VERCEL);
 let isDBConnected = false;
 let dbInitPromise = null;
 
-const initializeDB = async () => {
+const scheduleDbRetry = (attempt) => {
+  const delayMs = Math.min(30000, 2000 * attempt);
+  console.warn(`[SERVER] DB retry in ${delayMs}ms (attempt ${attempt})`);
+  setTimeout(() => {
+    dbInitPromise = initializeDB(attempt + 1);
+  }, delayMs);
+};
+
+const initializeDB = async (attempt = 1) => {
   try {
     await connectDB();
     isDBConnected = true;
@@ -91,11 +99,12 @@ const initializeDB = async () => {
     scheduleAutoSave();
     console.log('[SERVER] Database connection initialized');
   } catch (error) {
+    isDBConnected = false;
     console.error('[SERVER] Database initialization error:', error.message);
     if (isServerless) {
       throw error;
     }
-    process.exit(1);
+    scheduleDbRetry(attempt);
   }
 };
 

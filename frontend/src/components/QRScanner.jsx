@@ -6,6 +6,7 @@ import './QRScanner.css';
 const QRScanner = ({ shopId, onSaleComplete }) => {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
+  const lastScannedRef = useRef('');
   const [scanning, setScanning] = useState(false);
   const [scannedQR, setScannedQR] = useState('');
   const [product, setProduct] = useState(null);
@@ -23,23 +24,39 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
   const startScanning = async () => {
     setScanning(true);
     setError('');
+    setSuccess('');
+    setProduct(null);
+    setLoading(false);
+    lastScannedRef.current = ''; // Reset last scanned code
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment' }
+        video: { 
+          facingMode: 'environment',
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
       });
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
-        scanQRCode();
+        // Wait for video to be ready before starting scan
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current.play();
+          console.log('Camera started, beginning QR scan...');
+          scanQRCode();
+        };
       }
     } catch (err) {
+      console.error('Camera access error:', err);
       setError('Failed to access camera. Please check permissions.');
       setScanning(false);
     }
   };
 
   const scanQRCode = () => {
+    if (!scanning) return;
+    
     const video = videoRef.current;
     const canvas = canvasRef.current;
 
@@ -50,32 +67,43 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      const code = jsQR(imageData.data, imageData.width, imageData.height);
+      
+      // Use jsQR with inverted options for better detection
+      const code = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: "dontInvert",
+      });
 
-      if (code && code.data && !loading) {
-        // Only process if not already loading a product
-        console.log('QR Code detected:', code.data);
+      if (code && code.data && !loading && code.data !== lastScannedRef.current) {
+        // QR Code detected and it's different from the last one!
+        console.log('✓ QR Code detected:', code.data);
+        lastScannedRef.current = code.data;
         setScannedQR(code.data);
+        setLoading(true); // Prevent multiple detections
+        stopScanning(); // Stop camera while processing
         searchProduct(code.data);
-        return;
+        // Don't return - let the frame complete
       }
     }
 
-    if (scanning) {
+    // Continue scanning if still active
+    if (scanning && !loading) {
       requestAnimationFrame(scanQRCode);
     }
   };
 
   const stopScanning = () => {
     setScanning(false);
+    setLoading(false);
     if (videoRef.current && videoRef.current.srcObject) {
       videoRef.current.srcObject.getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
     }
   };
 
   const searchProduct = async (barcode) => {
     setLoading(true);
     setError('');
+    setSuccess('');
     console.log('Searching for product with barcode:', barcode, 'Shop ID:', shopId);
     
     try {
@@ -92,8 +120,13 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       const foundProduct = response.data.product;
       
       if (!foundProduct) {
-        setError('Product data not found in response');
+        setError('❌ Product data not found');
         setLoading(false);
+        // Restart scanning after 2 seconds
+        setTimeout(() => {
+          setError('');
+          startScanning();
+        }, 2000);
         return;
       }
       
@@ -104,16 +137,23 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       setSearchResults([]);
       
       // Automatically record sale after finding product
-      console.log('Product found, preparing auto-sale...');
+      console.log('✓ Product found! Processing auto-sale...');
       setTimeout(() => {
         recordAutoSale(foundProduct, foundProduct?.matchedVariant || null);
       }, 300);
     } catch (err) {
       console.error('Product search failed:', err);
       console.error('Error response:', err.response?.data);
-      setError(`Product not found: ${err.response?.data?.message || err.message}`);
+      const errorMessage = err.response?.data?.message || err.message || 'Product not found';
+      setError(`❌ ${errorMessage}`);
       setProduct(null);
       setLoading(false);
+      
+      // Restart scanning after 2.5 seconds
+      setTimeout(() => {
+        setError('');
+        startScanning();
+      }, 2500);
     }
   };
 
@@ -141,10 +181,14 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       const response = await axios.post(apiUrl, salePayload, { headers });
 
       console.log('Auto-sale response:', response.data);
-      setSuccess(`✓ Sale recorded! Product: ${foundProduct.name} | Total: Rs ${response.data.transaction.totalAmount.toFixed(2)}`);
-      setLoading(false); // Reset loading state after successful sale
+      const productName = foundProduct.name;
+      const productPrice = variant?.sellingPrice || foundProduct.sellingPrice || foundProduct.retailPricePerUnit || 0;
+      const totalAmount = response.data.transaction.totalAmount.toFixed(2);
       
-      // Clear product and reset for next scan
+      setSuccess(`✓ SALE COMPLETE! ${productName} - Rs ${totalAmount}`);
+      setLoading(false);
+      
+      // Show success message for 2.5 seconds, then restart scanning
       setTimeout(() => {
         setProduct(null);
         setSelectedVariant(null);
@@ -152,12 +196,12 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         setDiscount(0);
         setScannedQR('');
         setSuccess('');
-        // Auto-resume scanning
-        if (scanning) {
-          console.log('Resuming QR scanning...');
-          scanQRCode();
-        }
-      }, 2000);
+        setError('');
+        
+        // Restart scanning automatically
+        console.log('✓ Restarting camera for next scan...');
+        startScanning();
+      }, 2500);
 
       if (onSaleComplete) {
         onSaleComplete(response.data);
@@ -166,15 +210,17 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       console.error('Auto-sale failed:', err);
       console.error('Error response:', err.response?.data);
       const errorMsg = err.response?.data?.message || err.message || 'Failed to record sale';
-      setError(`Sale failed: ${errorMsg}`);
+      setError(`❌ Sale failed: ${errorMsg}`);
       setLoading(false);
-      // Resume scanning even on error so user can try again
+      setProduct(null);
+      
+      // Wait 3 seconds then restart scanning
       setTimeout(() => {
-        if (scanning) {
-          console.log('Resuming QR scanning after error...');
-          scanQRCode();
-        }
-      }, 2000);
+        setError('');
+        setScannedQR('');
+        console.log('Restarting camera after error...');
+        startScanning();
+      }, 3000);
     }
   };
 
@@ -285,22 +331,45 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
     <div className="qr-scanner-container">
       <h2>Point of Sale - QR Scanner</h2>
 
-      {error && <div className="error-message">{error}</div>}
-      {success && <div className="success-message">{success}</div>}
+      {error && <div className="error-message" style={{fontSize: '16px', padding: '15px', fontWeight: 'bold'}}>{error}</div>}
+      {success && <div className="success-message" style={{fontSize: '18px', padding: '15px', fontWeight: 'bold'}}>{success}</div>}
 
       <div className="scanner-section">
-        {!scanning ? (
-          <button onClick={startScanning} className="btn-primary">
-            Start Camera
-          </button>
+        {!scanning && !loading ? (
+          <div style={{ textAlign: 'center' }}>
+            <button onClick={startScanning} className="btn-primary" style={{ fontSize: '18px', padding: '15px 30px' }}>
+              📷 Start QR Scanner
+            </button>
+            <p style={{ marginTop: '10px', color: '#666' }}>Click to start camera and scan product QR codes</p>
+          </div>
+        ) : loading ? (
+          <div style={{ textAlign: 'center', padding: '30px' }}>
+            <div style={{ fontSize: '48px', marginBottom: '15px' }}>⏳</div>
+            <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#3498db' }}>Processing Sale...</div>
+            <p style={{ color: '#666', marginTop: '10px' }}>Please wait</p>
+          </div>
         ) : (
           <>
-            <video ref={videoRef} autoPlay playsInline className="video-feed" />
-            <div style={{ textAlign: 'center', marginTop: '10px', color: '#27ae60', fontWeight: 'bold' }}>
-              🔍 Scanning... Point camera at QR code
+            <div style={{ position: 'relative', display: 'inline-block', border: '4px solid #27ae60', borderRadius: '8px' }}>
+              <video ref={videoRef} autoPlay playsInline className="video-feed" style={{ display: 'block', maxWidth: '100%', height: 'auto' }} />
             </div>
-            <button onClick={stopScanning} className="btn-danger" style={{ marginTop: '10px' }}>
-              Stop Camera
+            <div style={{ 
+              textAlign: 'center', 
+              marginTop: '15px', 
+              padding: '12px',
+              backgroundColor: '#e8f5e9',
+              borderRadius: '5px',
+              border: '2px solid #27ae60'
+            }}>
+              <div style={{ fontSize: '20px', color: '#27ae60', fontWeight: 'bold' }}>
+                🔍 SCANNING ACTIVE
+              </div>
+              <div style={{ fontSize: '14px', color: '#555', marginTop: '5px' }}>
+                Point camera at product QR code
+              </div>
+            </div>
+            <button onClick={stopScanning} className="btn-danger" style={{ marginTop: '15px', width: '100%', fontSize: '16px', padding: '12px' }}>
+              ⏹ Stop Scanner
             </button>
           </>
         )}

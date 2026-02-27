@@ -52,7 +52,7 @@ const connectDB = async () => {
     return mongoose.connection;
   } catch (error) {
     console.error('[DB] MongoDB Connection Error:', error.message);
-    process.exit(1);
+    throw error;
   }
 };
 
