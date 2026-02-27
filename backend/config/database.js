@@ -2,7 +2,10 @@ const mongoose = require('mongoose');
 
 const connectDB = async () => {
   try {
-    const mongoURL = process.env.MONGO_URL || 'mongodb://localhost:27017/inventory-management';
+    const mongoURL =
+      process.env.MONGO_URI ||
+      process.env.MONGO_URL ||
+      'mongodb://localhost:27017/inventory-management';
     
     // Connection options for production optimization
     const options = {
