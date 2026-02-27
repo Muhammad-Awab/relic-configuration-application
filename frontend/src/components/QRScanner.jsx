@@ -52,9 +52,9 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const code = jsQR(imageData.data, imageData.width, imageData.height);
 
-      if (code) {
+      if (code && code.data && !loading) {
+        // Only process if not already loading a product
         setScannedQR(code.data);
-        stopScanning();
         searchProduct(code.data);
         return;
       }
@@ -74,6 +74,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
   const searchProduct = async (barcode) => {
     setLoading(true);
+    setError('');
     try {
       const response = await axios.get(
         `${process.env.REACT_APP_API_URL}/products/search/barcode`,
@@ -82,13 +83,65 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
           headers
         }
       );
-      setProduct(response.data.product);
-      setSelectedVariant(response.data.product?.matchedVariant || null);
+      const foundProduct = response.data.product;
+      setProduct(foundProduct);
+      setSelectedVariant(foundProduct?.matchedVariant || null);
+      setQuantity(1); // Auto-set quantity to 1
+      setDiscount(0);
       setSearchResults([]);
+      
+      // Automatically record sale after finding product
+      setTimeout(() => {
+        recordAutoSale(foundProduct, foundProduct?.matchedVariant || null);
+      }, 300);
     } catch (err) {
-      setError('Product not found');
+      setError('Product not found - please try again');
       setProduct(null);
-    } finally {
+      setLoading(false);
+    }
+  };
+
+  const recordAutoSale = async (foundProduct, variant) => {
+    try {
+      const response = await axios.post(
+        `${process.env.REACT_APP_API_URL}/shopkeeper/sell`,
+        {
+          shop: shopId,
+          items: [
+            {
+              itemId: foundProduct._id,
+              quantity: 1,
+              discount: 0,
+              variantSku: variant?.sku || undefined
+            }
+          ],
+          paymentMethod: 'cash'
+        },
+        { headers }
+      );
+
+      setSuccess(`✓ Sale recorded! Product: ${foundProduct.name} | Total: Rs ${response.data.transaction.totalAmount.toFixed(2)}`);
+      setLoading(false); // Reset loading state after successful sale
+      
+      // Clear product and reset for next scan
+      setTimeout(() => {
+        setProduct(null);
+        setSelectedVariant(null);
+        setQuantity(1);
+        setDiscount(0);
+        setScannedQR('');
+        setSuccess('');
+        // Auto-resume scanning
+        if (scanning) {
+          scanQRCode();
+        }
+      }, 2000);
+
+      if (onSaleComplete) {
+        onSaleComplete(response.data);
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to record sale');
       setLoading(false);
     }
   };
@@ -211,7 +264,10 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         ) : (
           <>
             <video ref={videoRef} autoPlay playsInline className="video-feed" />
-            <button onClick={stopScanning} className="btn-danger">
+            <div style={{ textAlign: 'center', marginTop: '10px', color: '#27ae60', fontWeight: 'bold' }}>
+              🔍 Scanning... Point camera at QR code
+            </div>
+            <button onClick={stopScanning} className="btn-danger" style={{ marginTop: '10px' }}>
               Stop Camera
             </button>
           </>
@@ -277,8 +333,8 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       </div>
 
       {product && (
-        <div className="product-details">
-          <h3>Product Selected: {product.name}</h3>
+        <div className="product-details" style={{ backgroundColor: scannedQR ? '#f0f8f0' : '#fff9e6' }}>
+          <h3>{scannedQR ? '✓ Last Sale' : 'Product Selected'}: {product.name}</h3>
           <div className="product-info">
             <p><strong>Category:</strong> {product.category}</p>
             {selectedVariant && (
@@ -287,47 +343,50 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
               </p>
             )}
             <p>
-              <strong>Available Quantity:</strong>{' '}
-              {selectedVariant?.stockQuantity ?? product.stockQuantity ?? product.stockInUnits ?? 0}
-            </p>
-            <p>
               <strong>Price:</strong> Rs{' '}
               {selectedVariant?.sellingPrice || product.sellingPrice || product.retailPricePerUnit || 0}
             </p>
           </div>
 
-          <div className="sale-form">
-            <div className="form-row">
-              <div className="form-group">
-                <label>Quantity</label>
-                <input
-                  type="number"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  min="1"
-                  max={selectedVariant?.stockQuantity ?? product.stockQuantity ?? product.stockInUnits ?? 0}
-                />
+          {!scannedQR ? (
+            <div className="sale-form">
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Quantity</label>
+                  <input
+                    type="number"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    min="1"
+                    max={selectedVariant?.stockQuantity ?? product.stockQuantity ?? product.stockInUnits ?? 0}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Discount</label>
+                  <input
+                    type="number"
+                    value={discount}
+                    onChange={(e) => setDiscount(e.target.value)}
+                    min="0"
+                    step="0.01"
+                  />
+                </div>
               </div>
-              <div className="form-group">
-                <label>Discount</label>
-                <input
-                  type="number"
-                  value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
-                  min="0"
-                  step="0.01"
-                />
-              </div>
-            </div>
 
-            <button
-              onClick={handleSale}
-              disabled={loading}
-              className="btn-primary btn-large"
-            >
-              {loading ? 'Processing...' : 'Complete Sale'}
-            </button>
-          </div>
+              <button
+                onClick={handleSale}
+                disabled={loading}
+                className="btn-primary btn-large"
+              >
+                {loading ? 'Processing...' : 'Complete Sale'}
+              </button>
+            </div>
+          ) : (
+            <div style={{ textAlign: 'center', padding: '15px', backgroundColor: '#e8f5e9', borderRadius: '5px', marginTop: '10px' }}>
+              <p style={{ color: '#27ae60', fontSize: '14px', margin: '0' }}>✓ Sale automatically recorded</p>
+              <p style={{ color: '#666', fontSize: '12px', margin: '5px 0 0 0' }}>Qty: 1 | Ready for next scan</p>
+            </div>
+          )}
         </div>
       )}
     </div>
