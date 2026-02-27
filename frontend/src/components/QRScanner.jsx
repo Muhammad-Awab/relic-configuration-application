@@ -139,14 +139,61 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
     }
   };
 
+  const buildBarcodeCandidates = (decodedText) => {
+    const raw = String(decodedText || '').trim();
+    const candidates = new Set();
+
+    if (raw) {
+      candidates.add(raw);
+      candidates.add(raw.replace(/\s+/g, ''));
+    }
+
+    const keyMatch = raw.match(/(?:barcode|code|sku)\s*[:=]\s*([A-Za-z0-9_-]+)/i);
+    if (keyMatch?.[1]) {
+      candidates.add(keyMatch[1]);
+    }
+
+    if (raw.startsWith('{') && raw.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(raw);
+        const jsonValue = parsed?.barcode || parsed?.code || parsed?.sku;
+        if (jsonValue) {
+          candidates.add(String(jsonValue).trim());
+        }
+      } catch (e) {
+        // Ignore invalid JSON
+      }
+    }
+
+    if (/^https?:\/\//i.test(raw)) {
+      try {
+        const url = new URL(raw);
+        const qpValue = url.searchParams.get('barcode') || url.searchParams.get('code') || url.searchParams.get('sku');
+        if (qpValue) {
+          candidates.add(String(qpValue).trim());
+        }
+      } catch (e) {
+        // Ignore invalid URL
+      }
+    }
+
+    const filtered = Array.from(candidates).map((value) => value.trim()).filter(Boolean);
+    return {
+      normalized: filtered[0] || '',
+      candidates: filtered
+    };
+  };
+
   const onScanSuccess = (decodedText, decodedResult) => {
+    const { normalized, candidates } = buildBarcodeCandidates(decodedText);
+
     // Prevent multiple scans of the same code
-    if (decodedText && !loading && decodedText !== lastScannedRef.current) {
-      console.log('✓ QR Code detected:', decodedText);
-      lastScannedRef.current = decodedText;
-      setScannedQR(decodedText);
+    if (normalized && !loading && normalized !== lastScannedRef.current) {
+      console.log('✓ QR Code detected:', decodedText, 'Normalized:', normalized);
+      lastScannedRef.current = normalized;
+      setScannedQR(normalized);
       setLoading(true);
-      searchProduct(decodedText);
+      searchProduct(candidates.length > 0 ? candidates : normalized);
     }
   };
 
@@ -173,27 +220,52 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
     setLoading(false);
   };
 
-  const searchProduct = async (barcode) => {
+  const searchProduct = async (barcodeCandidates) => {
     setLoading(true);
     setError('');
     setSuccess('');
-    console.log('Searching for product with barcode:', barcode, 'Shop ID:', shopId);
+    const candidates = Array.isArray(barcodeCandidates) ? barcodeCandidates : [barcodeCandidates];
+    console.log('Searching for product with barcode candidates:', candidates, 'Shop ID:', shopId);
     
     try {
       const apiUrl = `${process.env.REACT_APP_API_URL}/products/search/barcode`;
       console.log('API URL:', apiUrl);
       console.log('Headers:', headers);
       
-      const response = await axios.get(apiUrl, {
-        params: { barcode, shop: shopId },
-        headers
-      });
-      
-      console.log('Product found:', response.data);
-      const foundProduct = response.data.product;
-      
+      let foundProduct = null;
+      let lastError = null;
+
+      for (const candidate of candidates) {
+        const barcode = String(candidate || '').trim();
+        if (!barcode) {
+          continue;
+        }
+
+        try {
+          const response = await axios.get(apiUrl, {
+            params: { barcode, shop: shopId },
+            headers
+          });
+
+          foundProduct = response.data.product;
+          if (foundProduct) {
+            console.log('Product found:', response.data, 'Barcode:', barcode);
+            break;
+          }
+        } catch (err) {
+          lastError = err;
+          const status = err?.response?.status;
+          const msg = err?.response?.data?.message || '';
+          if (status === 404 || msg.toLowerCase().includes('not found')) {
+            continue;
+          }
+          throw err;
+        }
+      }
+
       if (!foundProduct) {
-        setError('❌ Product data not found');
+        const errorMessage = lastError?.response?.data?.message || 'Product not found';
+        setError(`❌ ${errorMessage}`);
         setLoading(false);
         // Restart scanning after 2 seconds
         setTimeout(() => {
@@ -203,7 +275,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         }, 2000);
         return;
       }
-      
+
       setProduct(foundProduct);
       setSelectedVariant(foundProduct?.matchedVariant || null);
       setQuantity(1);
