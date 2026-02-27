@@ -54,6 +54,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
       if (code && code.data && !loading) {
         // Only process if not already loading a product
+        console.log('QR Code detected:', code.data);
         setScannedQR(code.data);
         searchProduct(code.data);
         return;
@@ -75,51 +76,71 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
   const searchProduct = async (barcode) => {
     setLoading(true);
     setError('');
+    console.log('Searching for product with barcode:', barcode, 'Shop ID:', shopId);
+    
     try {
-      const response = await axios.get(
-        `${process.env.REACT_APP_API_URL}/products/search/barcode`,
-        {
-          params: { barcode, shop: shopId },
-          headers
-        }
-      );
+      const apiUrl = `${process.env.REACT_APP_API_URL}/products/search/barcode`;
+      console.log('API URL:', apiUrl);
+      console.log('Headers:', headers);
+      
+      const response = await axios.get(apiUrl, {
+        params: { barcode, shop: shopId },
+        headers
+      });
+      
+      console.log('Product found:', response.data);
       const foundProduct = response.data.product;
+      
+      if (!foundProduct) {
+        setError('Product data not found in response');
+        setLoading(false);
+        return;
+      }
+      
       setProduct(foundProduct);
       setSelectedVariant(foundProduct?.matchedVariant || null);
-      setQuantity(1); // Auto-set quantity to 1
+      setQuantity(1);
       setDiscount(0);
       setSearchResults([]);
       
       // Automatically record sale after finding product
+      console.log('Product found, preparing auto-sale...');
       setTimeout(() => {
         recordAutoSale(foundProduct, foundProduct?.matchedVariant || null);
       }, 300);
     } catch (err) {
-      setError('Product not found - please try again');
+      console.error('Product search failed:', err);
+      console.error('Error response:', err.response?.data);
+      setError(`Product not found: ${err.response?.data?.message || err.message}`);
       setProduct(null);
       setLoading(false);
     }
   };
 
   const recordAutoSale = async (foundProduct, variant) => {
+    console.log('Recording auto-sale for:', foundProduct.name, 'Variant:', variant);
+    
     try {
-      const response = await axios.post(
-        `${process.env.REACT_APP_API_URL}/shopkeeper/sell`,
-        {
-          shop: shopId,
-          items: [
-            {
-              itemId: foundProduct._id,
-              quantity: 1,
-              discount: 0,
-              variantSku: variant?.sku || undefined
-            }
-          ],
-          paymentMethod: 'cash'
-        },
-        { headers }
-      );
+      const salePayload = {
+        shop: shopId,
+        items: [
+          {
+            itemId: foundProduct._id,
+            quantity: 1,
+            discount: 0,
+            variantSku: variant?.sku || undefined
+          }
+        ],
+        paymentMethod: 'cash'
+      };
+      
+      console.log('Sale payload:', salePayload);
+      const apiUrl = `${process.env.REACT_APP_API_URL}/shopkeeper/sell`;
+      console.log('Auto-sale API URL:', apiUrl);
+      
+      const response = await axios.post(apiUrl, salePayload, { headers });
 
+      console.log('Auto-sale response:', response.data);
       setSuccess(`✓ Sale recorded! Product: ${foundProduct.name} | Total: Rs ${response.data.transaction.totalAmount.toFixed(2)}`);
       setLoading(false); // Reset loading state after successful sale
       
@@ -133,6 +154,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         setSuccess('');
         // Auto-resume scanning
         if (scanning) {
+          console.log('Resuming QR scanning...');
           scanQRCode();
         }
       }, 2000);
@@ -141,7 +163,10 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
         onSaleComplete(response.data);
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Failed to record sale');
+      console.error('Auto-sale failed:', err);
+      console.error('Error response:', err.response?.data);
+      const errorMsg = err.response?.data?.message || err.message || 'Failed to record sale';
+      setError(`Sale failed: ${errorMsg}`);
       setLoading(false);
     }
   };
