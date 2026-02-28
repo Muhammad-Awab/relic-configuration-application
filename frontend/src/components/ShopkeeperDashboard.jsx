@@ -75,6 +75,61 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
     setSearchError('');
   };
 
+  const formatMoney = (amount) => `Rs ${(Number(amount) || 0).toFixed(2)}`;
+
+  const getProductStock = (product) => {
+    if (typeof product.totalStockQuantity === 'number') return product.totalStockQuantity;
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+      return product.variants.reduce((sum, variant) => {
+        const variantStock =
+          typeof variant.stockInUnits === 'number'
+            ? variant.stockInUnits
+            : (variant.stockQuantity || 0);
+        return sum + variantStock;
+      }, 0);
+    }
+    if (typeof product.stockInUnits === 'number') return product.stockInUnits;
+    return product.stockQuantity || 0;
+  };
+
+  const getVariantStock = (variant) => {
+    if (typeof variant.stockInUnits === 'number') return variant.stockInUnits;
+    if (typeof variant.stockQuantity === 'number') return variant.stockQuantity;
+    return 0;
+  };
+
+  const getVariantPrice = (variant) => {
+    if (typeof variant.retailPricePerUnit === 'number') return variant.retailPricePerUnit;
+    if (typeof variant.sellingPrice === 'number') return variant.sellingPrice;
+    return 0;
+  };
+
+  const getVariantRows = (variant) => {
+    const rows = [
+      { label: 'Variant ID', value: variant.variantId || '-' }
+    ];
+
+    if (variant.variantName) rows.push({ label: 'Name', value: variant.variantName });
+    if (variant.size) rows.push({ label: 'Size', value: variant.size });
+    if (Array.isArray(variant.colors) && variant.colors.length > 0) {
+      rows.push({ label: 'Colors', value: variant.colors.join(', ') });
+    }
+    if (variant.sku) rows.push({ label: 'SKU', value: variant.sku });
+    if (variant.unit) rows.push({ label: 'Unit', value: variant.unit });
+    if (variant.bulkUnit) rows.push({ label: 'Bulk Unit', value: variant.bulkUnit });
+    if (typeof variant.yield === 'number') rows.push({ label: 'Yield', value: variant.yield });
+    if (typeof variant.wastePercentage === 'number') rows.push({ label: 'Waste %', value: variant.wastePercentage });
+
+    return rows;
+  };
+
+  const renderDetailRow = (label, value) => (
+    <div className="detail-row">
+      <span className="detail-label">{label}</span>
+      <span className="detail-value">{value}</span>
+    </div>
+  );
+
   return (
     <div className="shopkeeper-dashboard">
       <div className="navbar">
@@ -127,7 +182,10 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
 
           {activeTab === 'inventory' && (
             <div className="inventory-check-section">
-              <h3>Check Product Stock</h3>
+              <div className="inventory-header">
+                <h3>Check Product Stock</h3>
+                <p>Search by Product ID or Variant ID to see live stock and prices.</p>
+              </div>
               <form onSubmit={handleIdSearch} className="search-form">
                 <div className="search-form-group">
                   <div className="search-input-wrapper">
@@ -164,15 +222,21 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
                 </div>
               )}
 
+              {searchLoading && (
+                <div className="search-loading-card">Searching inventory...</div>
+              )}
+
               {searchResults.length > 0 && (
                 <div className="search-results">
+                  <div className="results-meta">Found {searchResults.length} result(s)</div>
                   {searchResults.map((product) => (
                     <div key={product._id} className="product-card">
                       <h4>{product.name}</h4>
                       <div className="product-details">
-                        <div><strong>Product ID:</strong> {product.productId}</div>
-                        <div><strong>Category:</strong> {product.category || '-'}</div>
-                        <div><strong>Brand:</strong> {product.brand || '-'}</div>
+                        {renderDetailRow('Product ID', product.productId || '-')}
+                        {renderDetailRow('Category', product.category || '-')}
+                        {renderDetailRow('Brand', product.brand || '-')}
+                        {renderDetailRow('Barcode', product.barcode || '-')}
                         
                         {product.variants && product.variants.length > 0 ? (
                           <div className="variants-container">
@@ -180,34 +244,40 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
                             <div className="variants-list">
                               {product.variants.map((variant, idx) => (
                                 <div key={idx} className="variant-item">
-                                  <div><strong>Variant ID</strong><span>{variant.variantId}</span></div>
-                                  <div><strong>Size</strong><span>{variant.size}</span></div>
-                                  <div><strong>Colors</strong><span>{Array.isArray(variant.colors) ? variant.colors.join(', ') : (variant.color || '-')}</span></div>
-                                  <div>
-                                    <strong>Stock</strong>
-                                    <span className={variant.stockQuantity > 0 ? 'stock-in' : 'stock-out'}>
-                                      {variant.stockQuantity || 0} units
-                                      {variant.stockQuantity === 0 && <span className="stock-badge out">Out of Stock</span>}
+                                  {getVariantRows(variant).map((row) => (
+                                    <div key={`${row.label}-${idx}`} className="detail-row variant-detail-row">
+                                      <span className="detail-label">{row.label}</span>
+                                      <span className="detail-value">{row.value}</span>
+                                    </div>
+                                  ))}
+                                  <div className="detail-row variant-detail-row">
+                                    <span className="detail-label">Stock</span>
+                                    <span className={`detail-value ${getVariantStock(variant) > 0 ? 'stock-in' : 'stock-out'}`}>
+                                      {getVariantStock(variant)} units
+                                      {getVariantStock(variant) === 0 && <span className="stock-badge out">Out of Stock</span>}
                                     </span>
                                   </div>
-                                  <div><strong>Price</strong><span>Rs {variant.sellingPrice?.toFixed(2) || '0.00'}</span></div>
+                                  <div className="detail-row variant-detail-row">
+                                    <span className="detail-label">Price</span>
+                                    <span className="detail-value">{formatMoney(getVariantPrice(variant))}</span>
+                                  </div>
                                 </div>
                               ))}
                               <div className="total-stock-summary">
-                                <strong>Total Stock (All Variants):</strong> {product.totalStockQuantity || product.variants.reduce((sum, v) => sum + (v.stockQuantity || 0), 0)} units
+                                <strong>Total Stock (All Variants):</strong> {getProductStock(product)} units
                               </div>
                             </div>
                           </div>
                         ) : (
                           <>
-                            <div>
-                              <strong>Stock:</strong>
-                              <span className={(product.stockQuantity || product.stockInUnits || 0) > 0 ? 'stock-in' : 'stock-out'}>
-                                {product.stockQuantity || product.stockInUnits || 0} units
-                                {(product.stockQuantity || product.stockInUnits || 0) === 0 && <span className="stock-badge out">Out of Stock</span>}
+                            <div className="detail-row">
+                              <span className="detail-label">Stock</span>
+                              <span className={`detail-value ${getProductStock(product) > 0 ? 'stock-in' : 'stock-out'}`}>
+                                {getProductStock(product)} units
+                                {getProductStock(product) === 0 && <span className="stock-badge out">Out of Stock</span>}
                               </span>
                             </div>
-                            <div><strong>Price:</strong> Rs {(product.sellingPrice || product.retailPricePerUnit || 0).toFixed(2)}</div>
+                            {renderDetailRow('Price', formatMoney(product.sellingPrice || product.retailPricePerUnit || 0))}
                           </>
                         )}
                       </div>
@@ -240,7 +310,7 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
                     );
                   })
                 ) : (
-                  <p>No transactions yet</p>
+                  <p className="empty-state">No transactions yet</p>
                 )}
               </div>
             </div>

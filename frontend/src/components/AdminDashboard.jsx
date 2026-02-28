@@ -11,6 +11,7 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [editingProduct, setEditingProduct] = useState(null);
   const [showNewShopkeeperForm, setShowNewShopkeeperForm] = useState(false);
   const [newShopkeeperData, setNewShopkeeperData] = useState({
     name: '',
@@ -111,6 +112,12 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
     }
 
     if (businessType === 'wholesale') {
+      if (Array.isArray(product.variants) && product.variants.length > 0) {
+        return product.variants.reduce(
+          (sum, variant) => sum + (variant.stockInUnits || 0),
+          0
+        );
+      }
       return product.stockInUnits ?? 0;
     }
 
@@ -118,6 +125,13 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
       return '-';
     }
 
+    // Product business type
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+      return product.variants.reduce(
+        (sum, variant) => sum + (variant.stockQuantity || 0),
+        0
+      );
+    }
     return product.stockQuantity ?? 0;
   };
 
@@ -133,13 +147,32 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
     }
 
     if (businessType === 'wholesale') {
+      if (Array.isArray(product.variants) && product.variants.length > 0) {
+        const prices = product.variants.map((v) => v.retailPricePerUnit || 0);
+        const min = Math.min(...prices);
+        const max = Math.max(...prices);
+        return min === max ? `Rs ${min.toFixed(2)}` : `Rs ${min.toFixed(2)} - Rs ${max.toFixed(2)}`;
+      }
       return `Rs ${(product.retailPricePerUnit || 0).toFixed(2)}`;
     }
 
     if (businessType === 'recipe') {
+      if (Array.isArray(product.variants) && product.variants.length > 0) {
+        const prices = product.variants.map((v) => v.sellingPrice || 0);
+        const min = Math.min(...prices);
+        const max = Math.max(...prices);
+        return min === max ? `Rs ${min.toFixed(2)}` : `Rs ${min.toFixed(2)} - Rs ${max.toFixed(2)}`;
+      }
       return `Rs ${(product.sellingPrice || 0).toFixed(2)}`;
     }
 
+    // Product business type
+    if (Array.isArray(product.variants) && product.variants.length > 0) {
+      const prices = product.variants.map((v) => v.sellingPrice || 0);
+      const min = Math.min(...prices);
+      const max = Math.max(...prices);
+      return min === max ? `Rs ${min.toFixed(2)}` : `Rs ${min.toFixed(2)} - Rs ${max.toFixed(2)}`;
+    }
     return `Rs ${(product.sellingPrice || 0).toFixed(2)}`;
   };
 
@@ -304,6 +337,34 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
       console.error('Failed to delete supplier:', error);
       alert(error.response?.data?.message || 'Failed to delete supplier');
     }
+  };
+
+  const handleEditProduct = (product) => {
+    setEditingProduct(product);
+    setActiveTab('add-product');
+  };
+
+  const handleDeleteProduct = async (productId) => {
+    if (!window.confirm('Are you sure you want to delete this product? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      await axios.delete(
+        `${process.env.REACT_APP_API_URL}/products/${productId}`,
+        { headers }
+      );
+      setProducts(products.filter((p) => p._id !== productId));
+      alert('Product deleted successfully');
+    } catch (error) {
+      console.error('Failed to delete product:', error);
+      alert(error.response?.data?.message || 'Failed to delete product');
+    }
+  };
+
+  const handleProductEditComplete = () => {
+    setEditingProduct(null);
+    fetchProducts();
   };
 
   const handleToggleSupplierStatus = async (supplierId, currentStatus) => {
@@ -528,6 +589,8 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
               shopId={shopId} 
               businessType={shopInfo?.businessType}
               onProductAdded={fetchProducts}
+              productToEdit={editingProduct}
+              onEditComplete={handleProductEditComplete}
             />
           )}
 
@@ -549,6 +612,7 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
                         <th>Stock</th>
                         <th>Price</th>
                         <th>Supplier</th>
+                        <th>Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -568,6 +632,24 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
                             ) : (
                               '-'
                             )}
+                          </td>
+                          <td>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                              <button
+                                className="btn-edit"
+                                onClick={() => handleEditProduct(product)}
+                                title="Edit Product"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                className="btn-delete"
+                                onClick={() => handleDeleteProduct(product._id)}
+                                title="Delete Product"
+                              >
+                                Delete
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

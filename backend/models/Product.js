@@ -11,6 +11,20 @@ const PurchaseHistorySchema = new mongoose.Schema(
   { _id: false }
 );
 
+const VariantSchema = new mongoose.Schema(
+  {
+    variantId: { type: String, required: true, trim: true },
+    sku: { type: String, required: true },
+    barcode: { type: String, default: null },
+    qrCodeUrl: { type: String, default: null },
+    costPrice: { type: Number, required: true, min: 0 },
+    sellingPrice: { type: Number, required: true, min: 0 },
+    stockQuantity: { type: Number, default: 0, min: 0 },
+    images: { type: [String], default: [] }
+  },
+  { _id: false }
+);
+
 const ProductSchema = new mongoose.Schema(
   {
     shop: {
@@ -48,6 +62,17 @@ const ProductSchema = new mongoose.Schema(
     taxPercentage: { type: Number, default: 0 },
 
     purchaseHistory: { type: [PurchaseHistorySchema], default: [] }
+    ,
+    variants: {
+      type: [VariantSchema],
+      default: [],
+      validate: {
+        validator: function (value) {
+          return Array.isArray(value) && value.length >= 1;
+        },
+        message: 'At least one variant is required'
+      }
+    }
   },
   { timestamps: true }
 );

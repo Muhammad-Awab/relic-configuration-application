@@ -4,7 +4,7 @@ import { getBusinessTypeProductFields, getFieldsBySection } from '../utils/produ
 import Toast from './Toast';
 import './ProductManagement.css';
 
-const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAdded }) => {
+const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAdded, productToEdit, onEditComplete }) => {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [suppliers, setSuppliers] = useState([]);
@@ -37,6 +37,123 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
     []
   );
 
+  const variantConfigByBusinessType = useMemo(
+    () => ({
+      clothing: {
+        stockField: 'stockQuantity',
+        fields: [
+          { name: 'variantId', label: 'Variant ID', type: 'text', required: true, placeholder: 'V-001' },
+          { name: 'size', label: 'Size', type: 'text', required: true, placeholder: 'M, L, XL' },
+          {
+            name: 'colors',
+            label: 'Colors (comma-separated)',
+            type: 'text',
+            required: true,
+            placeholder: 'Red, Blue, Green',
+            helpText: 'Enter multiple colors separated by commas'
+          },
+          { name: 'sku', label: 'SKU', type: 'text', required: true, placeholder: 'SKU-001' },
+          { name: 'barcode', label: 'Barcode', type: 'text', required: false, placeholder: '1234567890' },
+          { name: 'costPrice', label: 'Cost Price', type: 'number', required: true, min: 0, step: '0.01' },
+          { name: 'sellingPrice', label: 'Selling Price', type: 'number', required: true, min: 0, step: '0.01' },
+          { name: 'stockQuantity', label: 'Stock Quantity', type: 'number', required: true, min: 0 }
+        ],
+        defaults: {
+          size: '',
+          colors: [],
+          sku: '',
+          barcode: '',
+          costPrice: 0,
+          sellingPrice: 0,
+          stockQuantity: 0,
+          images: []
+        }
+      },
+      product: {
+        stockField: 'stockQuantity',
+        fields: [
+          { name: 'variantId', label: 'Variant ID', type: 'text', required: true, placeholder: 'V-001' },
+          { name: 'sku', label: 'SKU', type: 'text', required: true, placeholder: 'SKU-001' },
+          { name: 'barcode', label: 'Barcode', type: 'text', required: false, placeholder: '1234567890' },
+          { name: 'costPrice', label: 'Cost Price', type: 'number', required: true, min: 0, step: '0.01' },
+          { name: 'sellingPrice', label: 'Selling Price', type: 'number', required: true, min: 0, step: '0.01' },
+          { name: 'stockQuantity', label: 'Stock Quantity', type: 'number', required: true, min: 0 }
+        ],
+        defaults: {
+          sku: '',
+          barcode: '',
+          costPrice: 0,
+          sellingPrice: 0,
+          stockQuantity: 0,
+          images: []
+        }
+      },
+      recipe: {
+        stockField: null,
+        fields: [
+          { name: 'variantId', label: 'Variant ID', type: 'text', required: true, placeholder: 'V-001' },
+          { name: 'variantName', label: 'Variant Name', type: 'text', required: true, placeholder: 'Small / Large' },
+          { name: 'barcode', label: 'Barcode', type: 'text', required: false, placeholder: '1234567890' },
+          { name: 'sellingPrice', label: 'Selling Price', type: 'number', required: true, min: 0, step: '0.01' },
+          { name: 'yield', label: 'Yield', type: 'number', required: false, min: 0, step: '1' },
+          { name: 'wastePercentage', label: 'Waste %', type: 'number', required: false, min: 0, step: '0.01' }
+        ],
+        defaults: {
+          variantName: '',
+          barcode: '',
+          sellingPrice: 0,
+          yield: 1,
+          wastePercentage: 0
+        }
+      },
+      wholesale: {
+        stockField: 'stockInUnits',
+        fields: [
+          { name: 'variantId', label: 'Variant ID', type: 'text', required: true, placeholder: 'V-001' },
+          { name: 'sku', label: 'SKU', type: 'text', required: true, placeholder: 'SKU-001' },
+          { name: 'barcode', label: 'Barcode', type: 'text', required: false, placeholder: '1234567890' },
+          { name: 'unit', label: 'Unit', type: 'text', required: false, placeholder: 'piece' },
+          { name: 'bulkUnit', label: 'Bulk Unit', type: 'text', required: false, placeholder: 'carton' },
+          { name: 'piecesPerBulk', label: 'Pieces Per Bulk', type: 'number', required: false, min: 0, step: '1' },
+          { name: 'costPricePerUnit', label: 'Cost Price Per Unit', type: 'number', required: true, min: 0, step: '0.01' },
+          { name: 'retailPricePerUnit', label: 'Retail Price Per Unit', type: 'number', required: true, min: 0, step: '0.01' },
+          { name: 'stockInUnits', label: 'Stock In Units', type: 'number', required: true, min: 0 },
+          { name: 'minWholesaleQty', label: 'Min Wholesale Qty', type: 'number', required: false, min: 0, step: '1' },
+          { name: 'minBulkQty', label: 'Min Bulk Qty', type: 'number', required: false, min: 0, step: '1' }
+        ],
+        defaults: {
+          sku: '',
+          barcode: '',
+          unit: 'piece',
+          bulkUnit: 'carton',
+          piecesPerBulk: 24,
+          costPricePerUnit: 0,
+          retailPricePerUnit: 0,
+          stockInUnits: 0,
+          minWholesaleQty: 10,
+          minBulkQty: 1
+        }
+      }
+    }),
+    []
+  );
+
+  const currentVariantConfig = variantConfigByBusinessType[businessType] || variantConfigByBusinessType.product;
+
+  const variantNumericFieldSet = useMemo(() => {
+    const set = new Set();
+    (currentVariantConfig.fields || []).forEach((field) => {
+      if (field.type === 'number') set.add(field.name);
+    });
+    return set;
+  }, [currentVariantConfig]);
+
+  const getVariantTotalStock = (variants = []) => {
+    const stockField = currentVariantConfig.stockField;
+    if (!stockField) return 0;
+    return variants.reduce((sum, variant) => sum + (variant[stockField] || 0), 0);
+  };
+
   const validateRequiredFields = () => {
     const requiredFields = [];
     Object.values(businessTypeConfig.fields).forEach((fieldArray) => {
@@ -61,11 +178,9 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
       return false;
     });
 
-    // For clothing, ensure at least 1 variant is present
-    if (businessType === 'clothing') {
-      if (!formData.variants || formData.variants.length === 0) {
-        missing.push({ label: 'At least one variant' });
-      }
+    // Ensure at least 1 variant is present for all business types
+    if (!formData.variants || formData.variants.length === 0) {
+      missing.push({ label: 'At least one variant' });
     }
 
     return missing;
@@ -81,9 +196,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
       });
     });
 
-    if (type === 'clothing') {
-      base.variants = [];
-    }
+    base.variants = [];
 
     if (type === 'recipe') {
       base.ingredients = [];
@@ -120,6 +233,13 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
   useEffect(() => {
     setFormData(getDefaultFormData(businessType));
   }, [businessType]);
+
+  // Handle product editing from parent component
+  useEffect(() => {
+    if (productToEdit) {
+      handleEdit(productToEdit);
+    }
+  }, [productToEdit]);
 
   const fetchShopDetails = async () => {
     try {
@@ -221,10 +341,9 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
 
   const handleVariantChange = (index, field, value) => {
     const updated = [...(formData.variants || [])];
-    const numericFields = ['costPrice', 'sellingPrice', 'stockQuantity'];
+    const numericFields = variantNumericFieldSet;
     
-    // Handle colors as comma-separated values
-    if (field === 'colors') {
+    if (businessType === 'clothing' && field === 'colors') {
       updated[index] = {
         ...updated[index],
         colors: typeof value === 'string' ? value.split(',').map(c => c.trim()).filter(Boolean) : []
@@ -232,12 +351,11 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
     } else {
       updated[index] = {
         ...updated[index],
-        [field]: numericFields.includes(field) ? (value === '' ? 0 : parseFloat(value)) : value
+        [field]: numericFields.has(field) ? (value === '' ? 0 : parseFloat(value)) : value
       };
     }
     
-    // Auto-calculate totalStockQuantity from all variants
-    const totalStock = updated.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+    const totalStock = getVariantTotalStock(updated);
     
     setFormData({ 
       ...formData, 
@@ -251,18 +369,10 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
     const variantNumber = updated.length + 1;
     updated.push({
       variantId: `${formData.productId || 'V'}-VAR${variantNumber}`,
-      size: '',
-      colors: [],
-      sku: '',
-      barcode: '',
-      costPrice: 0,
-      sellingPrice: 0,
-      stockQuantity: 0,
-      images: []
+      ...currentVariantConfig.defaults
     });
     
-    // Auto-calculate totalStockQuantity
-    const totalStock = updated.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+    const totalStock = getVariantTotalStock(updated);
     
     setFormData({ 
       ...formData, 
@@ -275,8 +385,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
     const updated = [...(formData.variants || [])];
     updated.splice(index, 1);
     
-    // Auto-calculate totalStockQuantity
-    const totalStock = updated.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+    const totalStock = getVariantTotalStock(updated);
     
     setFormData({ 
       ...formData, 
@@ -359,6 +468,13 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
     const base = getDefaultFormData(businessType);
     setEditingId(product._id);
 
+    const normalizedVariants = (product.variants || []).map((variant) => ({
+      ...variant,
+      ...(businessType === 'clothing'
+        ? { colors: Array.isArray(variant.colors) ? variant.colors : (variant.color ? [variant.color] : []) }
+        : {})
+    }));
+
     // Extract supplier info from product
     const supplier = product.supplier ? {
       name: product.supplier.name || '',
@@ -374,10 +490,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
       setFormData({
         ...base,
         ...product,
-        variants: (product.variants || []).map(v => ({
-          ...v,
-          colors: Array.isArray(v.colors) ? v.colors : (v.color ? [v.color] : []) // Handle both old and new schema
-        })),
+        variants: normalizedVariants,
         supplier
       });
       return;
@@ -403,6 +516,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
             suppliesProducts: ''
           }
         })),
+        variants: normalizedVariants,
         supplier
       });
       return;
@@ -412,13 +526,14 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
       setFormData({
         ...base,
         ...product,
+        variants: normalizedVariants,
         wholesaleTiers: product.wholesaleTiers || [],
         supplier
       });
       return;
     }
 
-    setFormData({ ...base, ...product, supplier });
+    setFormData({ ...base, ...product, variants: normalizedVariants, supplier });
   };
 
   const handleSubmit = async (e) => {
@@ -478,6 +593,9 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
       if (onProductAdded) {
         onProductAdded(); // Notify parent component to refresh
       }
+      if (onEditComplete) {
+        onEditComplete(); // Clear editing state in parent
+      }
       setFormData(getDefaultFormData(businessType));
       setEditingId(null);
     } catch (err) {
@@ -534,14 +652,27 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
 
     // Special handling for category field
     if (field.name === 'category') {
+      const handleCategorySelection = (event) => {
+        const selectedValue = event.target.value;
+
+        if (selectedValue === '__ADD_NEW__') {
+          setShowCategoryInput(true);
+          setFormData((prev) => ({ ...prev, category: '' }));
+          return;
+        }
+
+        setShowCategoryInput(false);
+        setFormData((prev) => ({ ...prev, category: selectedValue }));
+      };
+
       return (
-        <div key={field.name}>
+        <div key={field.name} className="category-field">
           {categories.length > 0 ? (
             <div className="category-dropdown-wrapper">
               <select
                 name={field.name}
-                value={value}
-                onChange={handleChange}
+                value={showCategoryInput ? '__ADD_NEW__' : value}
+                onChange={handleCategorySelection}
                 required={field.required}
               >
                 <option value="">-- Select Category --</option>
@@ -552,18 +683,16 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
                 ))}
                 <option value="__ADD_NEW__">+ Add New Category</option>
               </select>
-              {value === '__ADD_NEW__' && !showCategoryInput && (
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setShowCategoryInput(true);
-                    setFormData({ ...formData, category: '' });
-                  }}
-                >
-                  Add New
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn-secondary category-trigger-btn"
+                onClick={() => {
+                  setShowCategoryInput(true);
+                  setFormData((prev) => ({ ...prev, category: '' }));
+                }}
+              >
+                Add New
+              </button>
             </div>
           ) : null}
           
@@ -596,17 +725,7 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
               )}
             </div>
           )}
-          
-          {!showCategoryInput && categories.length === 0 && (
-            <input
-              type="text"
-              name={field.name}
-              value={value}
-              onChange={handleChange}
-              required={field.required}
-              placeholder="Enter category name"
-            />
-          )}
+          <small>Choose existing category or add a new one.</small>
         </div>
       );
     }
@@ -701,6 +820,36 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
     }
   };
 
+  const renderVariantField = (variant, idx, field) => {
+    const fieldValue = field.name === 'colors'
+      ? (Array.isArray(variant.colors) ? variant.colors.join(', ') : '')
+      : (variant[field.name] ?? (field.type === 'number' ? 0 : ''));
+
+    if (field.type === 'number') {
+      return (
+        <input
+          type="number"
+          min={field.min ?? 0}
+          step={field.step || '1'}
+          value={fieldValue}
+          onChange={(e) => handleVariantChange(idx, field.name, e.target.value)}
+          required={field.required}
+          placeholder={field.placeholder || field.label}
+        />
+      );
+    }
+
+    return (
+      <input
+        type="text"
+        value={fieldValue}
+        onChange={(e) => handleVariantChange(idx, field.name, e.target.value)}
+        required={field.required}
+        placeholder={field.placeholder || field.label}
+      />
+    );
+  };
+
   const getStockDisplay = (product) => {
     if (businessType === 'clothing') {
       return (product.variants || []).reduce(
@@ -784,123 +933,50 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
             </div>
           )}
 
-          {businessType === 'clothing' && (
-            <div className="form-section">
-              <h3>Variants (At least 1 required) *</h3>
-              <button type="button" className="btn-secondary" onClick={addVariant}>
-                Add Variant
-              </button>
-              {(formData.variants || []).length === 0 ? (
-                <p className="variant-warning">At least one variant is required for clothing products.</p>
-              ) : (
-                <>
+          <div className="form-section">
+            <h3>Variants (At least 1 required) *</h3>
+            <button type="button" className="btn-secondary" onClick={addVariant}>
+              Add Variant
+            </button>
+            {(formData.variants || []).length === 0 ? (
+              <p className="variant-warning">At least one variant is required for every product.</p>
+            ) : (
+              <>
+                {currentVariantConfig.stockField && (
                   <div className="variant-total-info">
                     <strong>Total Stock (All Variants): </strong>
                     <span className="stock-total">
-                      {(formData.variants || []).reduce((sum, v) => sum + (v.stockQuantity || 0), 0)} units
+                      {getVariantTotalStock(formData.variants || [])} units
                     </span>
                   </div>
-                  {(formData.variants || []).map((variant, idx) => (
-                    <div key={`variant-${idx}`} className="variant-card">
-                      <h4>Variant #{idx + 1}</h4>
-                      <div className="form-row">
-                        <div className="form-group">
-                          <label>Variant ID *</label>
-                          <input
-                            type="text"
-                            value={variant.variantId || ''}
-                            onChange={(e) => handleVariantChange(idx, 'variantId', e.target.value)}
-                            placeholder="V-001"
-                            required
-                          />
+                )}
+                {(formData.variants || []).map((variant, idx) => (
+                  <div key={`variant-${idx}`} className="variant-card">
+                    <h4>Variant #{idx + 1}</h4>
+                    <div className="form-row">
+                      {currentVariantConfig.fields.map((field) => (
+                        <div key={`${field.name}-${idx}`} className="form-group">
+                          <label>{field.label} {field.required && '*'}</label>
+                          {renderVariantField(variant, idx, field)}
+                          {field.helpText && <small>{field.helpText}</small>}
+                          {field.name === currentVariantConfig.stockField && (
+                            <small>Total: {getVariantTotalStock(formData.variants || [])} units</small>
+                          )}
                         </div>
-                        <div className="form-group">
-                          <label>Size *</label>
-                          <input
-                            type="text"
-                            value={variant.size || ''}
-                            onChange={(e) => handleVariantChange(idx, 'size', e.target.value)}
-                            placeholder="M, L, XL"
-                            required
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Colors (comma-separated) *</label>
-                          <input
-                            type="text"
-                            value={Array.isArray(variant.colors) ? variant.colors.join(', ') : ''}
-                            onChange={(e) => handleVariantChange(idx, 'colors', e.target.value)}
-                            placeholder="Red, Blue, Green"
-                            required
-                          />
-                          <small>Enter multiple colors separated by commas</small>
-                        </div>
-                      </div>
-                      <div className="form-row">
-                        <div className="form-group">
-                          <label>SKU *</label>
-                          <input
-                            type="text"
-                            value={variant.sku || ''}
-                            onChange={(e) => handleVariantChange(idx, 'sku', e.target.value)}
-                            placeholder="SKU-001"
-                            required
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Barcode</label>
-                          <input
-                            type="text"
-                            value={variant.barcode || ''}
-                            onChange={(e) => handleVariantChange(idx, 'barcode', e.target.value)}
-                            placeholder="1234567890"
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Cost Price *</label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={variant.costPrice || 0}
-                            onChange={(e) => handleVariantChange(idx, 'costPrice', e.target.value)}
-                            required
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Selling Price *</label>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={variant.sellingPrice || 0}
-                            onChange={(e) => handleVariantChange(idx, 'sellingPrice', e.target.value)}
-                            required
-                          />
-                        </div>
-                        <div className="form-group">
-                          <label>Stock Quantity *</label>
-                          <input
-                            type="number"
-                            min="0"
-                            value={variant.stockQuantity || 0}
-                            onChange={(e) => handleVariantChange(idx, 'stockQuantity', e.target.value)}
-                            required
-                          />
-                          <small>Total: {(formData.variants || []).reduce((sum, v) => sum + (v.stockQuantity || 0), 0)} units</small>
-                        </div>
-                        <div className="form-group" style={{ alignSelf: 'flex-end' }}>
-                          <button type="button" className="btn-danger" onClick={() => removeVariant(idx)}>
-                            Remove
-                          </button>
-                        </div>
+                      ))}
+                      <div className="form-group" style={{ alignSelf: 'flex-end' }}>
+                        <button type="button" className="btn-danger" onClick={() => removeVariant(idx)}>
+                          Remove
+                        </button>
                       </div>
                     </div>
-                  ))}
-                </>
-              )}
-            </div>
-          )}          {businessType === 'recipe' && (
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+
+          {businessType === 'recipe' && (
             <div className="form-section">
               <h3>Ingredients</h3>
               <button type="button" className="btn-secondary" onClick={addIngredient}>

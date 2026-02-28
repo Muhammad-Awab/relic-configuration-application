@@ -9,6 +9,23 @@ const TierPriceSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const VariantSchema = new mongoose.Schema(
+  {
+    variantId: { type: String, required: true, trim: true },
+    sku: { type: String, required: true },
+    barcode: { type: String, default: null },
+    unit: { type: String, default: 'piece' },
+    bulkUnit: { type: String, default: 'carton' },
+    piecesPerBulk: { type: Number, default: 24, min: 0 },
+    costPricePerUnit: { type: Number, required: true, min: 0 },
+    retailPricePerUnit: { type: Number, required: true, min: 0 },
+    stockInUnits: { type: Number, default: 0, min: 0 },
+    minWholesaleQty: { type: Number, default: 10, min: 0 },
+    minBulkQty: { type: Number, default: 1, min: 0 }
+  },
+  { _id: false }
+);
+
 const WholesaleSchema = new mongoose.Schema(
   {
     shop: {
@@ -35,6 +52,17 @@ const WholesaleSchema = new mongoose.Schema(
     retailPricePerUnit: { type: Number, required: true, min: 0 },
 
     wholesaleTiers: { type: [TierPriceSchema], default: [] },
+
+    variants: {
+      type: [VariantSchema],
+      default: [],
+      validate: {
+        validator: function (value) {
+          return Array.isArray(value) && value.length >= 1;
+        },
+        message: 'At least one variant is required'
+      }
+    },
 
     stockInUnits: { type: Number, default: 0, min: 0 },
     lowStockAlert: { type: Number, default: 10 },

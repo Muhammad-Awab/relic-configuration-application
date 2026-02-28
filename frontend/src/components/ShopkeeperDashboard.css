@@ -137,6 +137,7 @@
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   animation: fadeIn 0.3s ease;
+  border-top: 4px solid #36454f;
 }
 
 @keyframes fadeIn {
@@ -285,6 +286,12 @@
   .variant-item {
     grid-template-columns: 1fr;
   }
+
+  .detail-row,
+  .variant-detail-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -364,6 +371,12 @@
     padding: 12px;
     font-size: 12px;
   }
+
+  .detail-row,
+  .variant-detail-row {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
 }
 
 .transaction-amount p {
@@ -388,11 +401,21 @@
   padding: 28px;
 }
 
+.inventory-header {
+  margin-bottom: 20px;
+}
+
 .inventory-check-section h3 {
-  margin: 0 0 24px 0;
+  margin: 0 0 6px 0;
   color: #2c3e50;
   font-size: 18px;
   font-weight: 600;
+}
+
+.inventory-header p {
+  margin: 0;
+  color: #7f8c8d;
+  font-size: 14px;
 }
 
 .search-form {
@@ -402,7 +425,7 @@
 .search-form-group {
   display: flex;
   gap: 12px;
-  align-items: flex-end;
+  align-items: stretch;
   flex-wrap: wrap;
 }
 
@@ -444,6 +467,7 @@
   font-weight: 600;
   transition: all 0.3s ease;
   white-space: nowrap;
+  min-height: 44px;
 }
 
 .btn-search {
@@ -474,26 +498,44 @@
 
 .search-error {
   padding: 14px 16px;
-  background: #fff3cd;
-  border: 1px solid #ffc107;
+  background: #f8f9fa;
+  border: 1px solid #ecf0f1;
   border-radius: 8px;
   margin-bottom: 20px;
-  color: #856404;
+  color: #36454f;
   font-size: 14px;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
+.search-loading-card {
+  padding: 14px 16px;
+  background: #f8f9fa;
+  border: 1px solid #ecf0f1;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  color: #36454f;
+  font-size: 14px;
+  font-weight: 500;
+}
+
 .search-error::before {
-  content: '⚠';
+  content: '!';
   font-size: 18px;
+  font-weight: 700;
 }
 
 .search-results {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.results-meta {
+  color: #7f8c8d;
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .product-card {
@@ -521,25 +563,43 @@
 
 .product-details {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 12px;
   font-size: 14px;
 }
 
-.product-details > div {
+.detail-row {
   padding: 8px 0;
+  display: grid;
+  grid-template-columns: minmax(90px, 120px) 1fr;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px dashed #ecf0f1;
 }
 
-.product-details strong {
+.detail-label {
   color: #7f8c8d;
   font-weight: 600;
-  display: inline-block;
-  min-width: 100px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.detail-value {
+  color: #2c3e50;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.product-details > .detail-row:last-child {
+  border-bottom: none;
 }
 
 .variants-container {
   grid-column: 1 / -1;
-  margin-top: 8px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid #ecf0f1;
 }
 
 .variants-container > strong {
@@ -561,7 +621,7 @@
   border-radius: 8px;
   border-left: 4px solid #36454f;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 10px;
   font-size: 13px;
   transition: all 0.2s ease;
@@ -571,17 +631,16 @@
   background: #ecf0f1;
 }
 
-.variant-item > div {
-  display: flex;
-  flex-direction: column;
+.variant-item .detail-row {
+  border-bottom: 1px solid #ecf0f1;
 }
 
-.variant-item strong {
-  color: #7f8c8d;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 4px;
+.variant-item .detail-row:last-child {
+  border-bottom: none;
+}
+
+.variant-detail-row {
+  grid-template-columns: minmax(80px, 110px) 1fr;
 }
 
 .stock-in {
@@ -604,19 +663,29 @@
 }
 
 .stock-badge.out {
-  background: #ffebee;
-  color: #c62828;
+  background: #f8f9fa;
+  color: #36454f;
+  border: 1px solid #bdc3c7;
 }
 
 .total-stock-summary {
   margin-top: 16px;
   padding: 14px;
-  background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%);
+  background: #f0f7f4;
   border-radius: 8px;
-  border-left: 4px solid #4caf50;
+  border-left: 4px solid #28a745;
 }
 
 .total-stock-summary strong {
-  color: #2e7d32;
+  color: #2c3e50;
   font-size: 14px;
+}
+
+.empty-state {
+  margin: 0;
+  padding: 16px;
+  border-radius: 8px;
+  background: #f8f9fa;
+  border-left: 4px solid #36454f;
+  color: #7f8c8d;
 }

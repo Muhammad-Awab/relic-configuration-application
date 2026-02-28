@@ -334,7 +334,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
       console.log('Auto-sale response:', response.data);
       const productName = foundProduct.name;
-      const productPrice = variant?.sellingPrice || foundProduct.sellingPrice || foundProduct.retailPricePerUnit || 0;
+      const productPrice = variant?.sellingPrice || variant?.retailPricePerUnit || foundProduct.sellingPrice || foundProduct.retailPricePerUnit || 0;
       const totalAmount = response.data.transaction.totalAmount.toFixed(2);
       
       setSuccess(`✓ SALE COMPLETE! ${productName} - Rs ${totalAmount}`);
@@ -406,7 +406,9 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
   const getProductPriceDisplay = (item) => {
     if (Array.isArray(item.variants) && item.variants.length > 0) {
-      const prices = item.variants.map((variant) => variant.sellingPrice || 0);
+      const prices = item.variants.map((variant) => 
+        variant.sellingPrice || variant.retailPricePerUnit || 0
+      );
       const min = Math.min(...prices);
       const max = Math.max(...prices);
       return min === max ? `Rs ${min.toFixed(2)}` : `Rs ${min.toFixed(2)} - Rs ${max.toFixed(2)}`;
@@ -421,7 +423,9 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
   const getProductStockDisplay = (item) => {
     if (Array.isArray(item.variants) && item.variants.length > 0) {
-      return item.variants.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+      return item.variants.reduce((sum, variant) => 
+        sum + (variant.stockQuantity || variant.stockInUnits || 0), 0
+      );
     }
 
     if (item.stockInUnits !== undefined && item.stockInUnits !== null) {
@@ -429,6 +433,24 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
     }
 
     return item.stockQuantity || 0;
+  };
+
+  const getSelectedVariantLabel = (variant) => {
+    if (!variant) return '-';
+    if (variant.variantName) return variant.variantName;
+    if (variant.size && Array.isArray(variant.colors) && variant.colors.length > 0) {
+      return `${variant.size} / ${variant.colors.join(', ')}`;
+    }
+    if (variant.size) return variant.size;
+    if (variant.sku) return variant.sku;
+    return variant.variantId || '-';
+  };
+
+  const getSelectedVariantStock = () => {
+    if (selectedVariant?.stockInUnits !== undefined && selectedVariant?.stockInUnits !== null) {
+      return selectedVariant.stockInUnits;
+    }
+    return selectedVariant?.stockQuantity ?? product?.stockQuantity ?? product?.stockInUnits ?? 0;
   };
 
   const handleSale = async () => {
@@ -483,20 +505,13 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
       {error && (
         <>
-          <div className="error-message" style={{fontSize: '16px', padding: '15px', fontWeight: 'bold'}}>
+          <div className="error-message scanner-message-strong">
             {error}
           </div>
           {error.includes('permission') || error.includes('Permission') || error.includes('denied') ? (
-            <div style={{ 
-              backgroundColor: '#fff3cd', 
-              border: '1px solid #ffc107', 
-              borderRadius: '8px', 
-              padding: '15px', 
-              marginBottom: '20px',
-              fontSize: '14px'
-            }}>
+            <div className="camera-help-card">
               <strong>📱 How to Enable Camera Access:</strong>
-              <ul style={{ marginTop: '10px', paddingLeft: '20px' }}>
+              <ul>
                 <li>Look for a camera icon in your browser's address bar</li>
                 <li>Click it and select "Allow" for camera access</li>
                 <li>If using Chrome: Settings → Privacy and Security → Site Settings → Camera</li>
@@ -508,47 +523,34 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
           ) : null}
         </>
       )}
-      {success && <div className="success-message" style={{fontSize: '18px', padding: '15px', fontWeight: 'bold'}}>{success}</div>}
+      {success && <div className="success-message scanner-message-strong">{success}</div>}
 
       <div className="scanner-section">
         {!scanning && !loading ? (
-          <div style={{ textAlign: 'center' }}>
-            <button onClick={startScanning} className="btn-primary" style={{ fontSize: '18px', padding: '15px 30px' }}>
+          <div className="scanner-idle">
+            <button onClick={startScanning} className="btn-primary scanner-start-btn">
               📷 Start QR Scanner
             </button>
-            <p style={{ marginTop: '10px', color: '#666' }}>Click to start camera and scan product QR codes</p>
+            <p className="scanner-idle-help">Click to start camera and scan product QR codes</p>
           </div>
         ) : loading ? (
-          <div style={{ textAlign: 'center', padding: '30px' }}>
-            <div style={{ fontSize: '48px', marginBottom: '15px' }}>⏳</div>
-            <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#3498db' }}>Processing Sale...</div>
-            <p style={{ color: '#666', marginTop: '10px' }}>Please wait</p>
+          <div className="scanner-processing">
+            <div className="scanner-processing-icon">⏳</div>
+            <div className="scanner-processing-title">Processing Sale...</div>
+            <p className="scanner-processing-subtitle">Please wait</p>
           </div>
         ) : (
           <>
-            <div id={scannerId} style={{ 
-              margin: '0 auto',
-              maxWidth: '500px',
-              border: '4px solid #27ae60',
-              borderRadius: '8px',
-              overflow: 'hidden'
-            }} />
-            <div style={{ 
-              textAlign: 'center', 
-              marginTop: '15px', 
-              padding: '12px',
-              backgroundColor: '#e8f5e9',
-              borderRadius: '5px',
-              border: '2px solid #27ae60'
-            }}>
-              <div style={{ fontSize: '20px', color: '#27ae60', fontWeight: 'bold' }}>
+            <div id={scannerId} className="scanner-view" />
+            <div className="scanner-active-note">
+              <div className="scanner-active-title">
                 🔍 SCANNING ACTIVE
               </div>
-              <div style={{ fontSize: '14px', color: '#555', marginTop: '5px' }}>
+              <div className="scanner-active-subtitle">
                 Point camera at product QR code
               </div>
             </div>
-            <button onClick={stopScanning} className="btn-danger" style={{ marginTop: '15px', width: '100%', fontSize: '16px', padding: '12px' }}>
+            <button onClick={stopScanning} className="btn-danger scanner-stop-btn">
               ⏹ Stop Scanner
             </button>
           </>
@@ -613,19 +615,25 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       </div>
 
       {product && (
-        <div className="product-details" style={{ backgroundColor: scannedQR ? '#f0f8f0' : '#fff9e6' }}>
+        <div className={`product-details ${scannedQR ? 'sale-complete-card' : 'sale-active-card'}`}>
           <h3>{scannedQR ? '✓ Last Sale' : 'Product Selected'}: {product.name}</h3>
-          <div className="product-info">
-            <p><strong>Category:</strong> {product.category}</p>
+          <div className="product-info product-summary-grid">
+            <div className="summary-row">
+              <span className="summary-label">Category</span>
+              <span className="summary-value">{product.category || '-'}</span>
+            </div>
             {selectedVariant && (
-              <p>
-                <strong>Variant:</strong> {selectedVariant.size} / {selectedVariant.color}
-              </p>
+              <div className="summary-row">
+                <span className="summary-label">Variant</span>
+                <span className="summary-value">{getSelectedVariantLabel(selectedVariant)}</span>
+              </div>
             )}
-            <p>
-              <strong>Price:</strong> Rs{' '}
-              {selectedVariant?.sellingPrice || product.sellingPrice || product.retailPricePerUnit || 0}
-            </p>
+            <div className="summary-row">
+              <span className="summary-label">Price</span>
+              <span className="summary-value">
+                Rs {Number(selectedVariant?.sellingPrice || selectedVariant?.retailPricePerUnit || product.sellingPrice || product.retailPricePerUnit || 0).toFixed(2)}
+              </span>
+            </div>
           </div>
 
           {!scannedQR ? (
@@ -638,7 +646,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
                     value={quantity}
                     onChange={(e) => setQuantity(e.target.value)}
                     min="1"
-                    max={selectedVariant?.stockQuantity ?? product.stockQuantity ?? product.stockInUnits ?? 0}
+                    max={getSelectedVariantStock()}
                   />
                 </div>
                 <div className="form-group">
@@ -662,9 +670,9 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
               </button>
             </div>
           ) : (
-            <div style={{ textAlign: 'center', padding: '15px', backgroundColor: '#e8f5e9', borderRadius: '5px', marginTop: '10px' }}>
-              <p style={{ color: '#27ae60', fontSize: '14px', margin: '0' }}>✓ Sale automatically recorded</p>
-              <p style={{ color: '#666', fontSize: '12px', margin: '5px 0 0 0' }}>Qty: 1 | Ready for next scan</p>
+            <div className="sale-recorded-note">
+              <p className="sale-recorded-title">✓ Sale automatically recorded</p>
+              <p className="sale-recorded-subtitle">Qty: 1 | Ready for next scan</p>
             </div>
           )}
         </div>

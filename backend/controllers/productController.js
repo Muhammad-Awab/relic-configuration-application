@@ -45,10 +45,10 @@ const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) 
 };
 
 const REQUIRED_FIELDS_BY_BUSINESS_TYPE = {
-  product: ['name', 'brand', 'category', 'sku', 'productId', 'costPrice', 'sellingPrice', 'stockQuantity'],
+  product: ['name', 'brand', 'category', 'sku', 'productId'],
   clothing: ['name', 'category', 'productId'],
-  recipe: ['name', 'productId', 'sellingPrice'],
-  wholesale: ['name', 'brand', 'category', 'sku', 'productId', 'stockInUnits', 'costPricePerUnit', 'retailPricePerUnit']
+  recipe: ['name', 'productId'],
+  wholesale: ['name', 'brand', 'category', 'sku', 'productId']
 };
 
 const PRICE_FIELDS_REQUIRE_POSITIVE = new Set([
@@ -90,8 +90,67 @@ const isMissingRequiredField = (field, value) => {
 
 const getMissingRequiredFields = (businessType, body) => {
   const requiredFields = REQUIRED_FIELDS_BY_BUSINESS_TYPE[businessType] || REQUIRED_FIELDS_BY_BUSINESS_TYPE.product;
+  const missing = requiredFields.filter((field) => isMissingRequiredField(field, body[field]));
 
-  return requiredFields.filter((field) => isMissingRequiredField(field, body[field]));
+  if (!Array.isArray(body.variants) || body.variants.length === 0) {
+    missing.push('variants');
+  }
+
+  return missing;
+};
+
+const normalizeVariants = (businessType, variantsInput, productId) => {
+  if (!Array.isArray(variantsInput) || variantsInput.length === 0) {
+    throw new Error('At least one variant is required for every product');
+  }
+
+  if (businessType === 'clothing') {
+    return variantsInput.map((variant, idx) => ({
+      ...variant,
+      variantId: variant.variantId || `${productId || 'V'}-VAR${idx + 1}`,
+      barcode: variant.barcode || variant.sku || null,
+      colors: Array.isArray(variant.colors)
+        ? variant.colors.map((color) => String(color).trim()).filter(Boolean)
+        : (variant.color ? [String(variant.color).trim()] : [])
+    }));
+  }
+
+  if (businessType === 'recipe') {
+    return variantsInput.map((variant, idx) => ({
+      variantId: variant.variantId || `${productId || 'V'}-VAR${idx + 1}`,
+      variantName: (variant.variantName || '').trim(),
+      barcode: variant.barcode || null,
+      sellingPrice: variant.sellingPrice ?? 0,
+      yield: variant.yield ?? 1,
+      wastePercentage: variant.wastePercentage ?? 0
+    }));
+  }
+
+  if (businessType === 'wholesale') {
+    return variantsInput.map((variant, idx) => ({
+      variantId: variant.variantId || `${productId || 'V'}-VAR${idx + 1}`,
+      sku: variant.sku,
+      barcode: variant.barcode || variant.sku || null,
+      unit: variant.unit || 'piece',
+      bulkUnit: variant.bulkUnit || 'carton',
+      piecesPerBulk: variant.piecesPerBulk ?? 24,
+      costPricePerUnit: variant.costPricePerUnit ?? 0,
+      retailPricePerUnit: variant.retailPricePerUnit ?? 0,
+      stockInUnits: variant.stockInUnits ?? 0,
+      minWholesaleQty: variant.minWholesaleQty ?? 10,
+      minBulkQty: variant.minBulkQty ?? 1
+    }));
+  }
+
+  return variantsInput.map((variant, idx) => ({
+    variantId: variant.variantId || `${productId || 'V'}-VAR${idx + 1}`,
+    sku: variant.sku,
+    barcode: variant.barcode || variant.sku || null,
+    costPrice: variant.costPrice ?? 0,
+    sellingPrice: variant.sellingPrice ?? 0,
+    stockQuantity: variant.stockQuantity ?? 0,
+    images: Array.isArray(variant.images) ? variant.images : []
+  }));
 };
 
 const hasSupplierFields = (input) => {
@@ -202,6 +261,10 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
   }
 
   if (businessType === 'product') {
+    const variants = normalizeVariants('product', body.variants, body.productId);
+    const primaryVariant = variants[0] || {};
+    const totalStockQuantity = variants.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+
     // Assign fallback barcode: use SKU if no barcode provided
     const barcode = body.barcode || body.sku || null;
     
@@ -213,9 +276,9 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       brand: body.brand || null,
       sku: body.sku,
       barcode,
-      costPrice: body.costPrice,
-      sellingPrice: body.sellingPrice,
-      stockQuantity: body.stockQuantity || 0,
+      costPrice: primaryVariant.costPrice ?? 0,
+      sellingPrice: primaryVariant.sellingPrice ?? 0,
+      stockQuantity: totalStockQuantity,
       unit: body.unit || 'piece',
       ...(supplierId !== undefined && { supplierId }),
       ...supplierUpdate,
@@ -223,25 +286,13 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       expiryDate: body.expiryDate || null,
       batchNumber: body.batchNumber || null,
       taxPercentage: body.taxPercentage ?? 0,
-      purchaseHistory: Array.isArray(body.purchaseHistory) ? body.purchaseHistory : []
+      purchaseHistory: Array.isArray(body.purchaseHistory) ? body.purchaseHistory : [],
+      variants
     };
   }
 
   if (businessType === 'clothing') {
-    // Validate at least 1 variant is present
-    if (!Array.isArray(body.variants) || body.variants.length === 0) {
-      throw new Error('At least one variant is required for clothing products');
-    }
-
-    // Process variants and assign fallback barcodes and variantIds
-    const variants = body.variants.map((variant, idx) => ({
-      ...variant,
-      variantId: variant.variantId || `${body.productId || 'V'}-VAR${idx + 1}`,
-      // Use SKU as fallback barcode for variants if barcode not provided
-      barcode: variant.barcode || variant.sku || null,
-      // Ensure colors is an array
-      colors: Array.isArray(variant.colors) ? variant.colors : (variant.color ? [variant.color] : [])
-    }));
+    const variants = normalizeVariants('clothing', body.variants, body.productId);
 
     // Calculate total stock from variants
     const totalStockQuantity = variants.reduce((sum, v) => sum + (v.stockQuantity || 0), 0);
@@ -264,6 +315,8 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
   }
 
   if (businessType === 'recipe') {
+    const variants = normalizeVariants('recipe', body.variants, body.productId);
+    const primaryVariant = variants[0] || {};
     const ingredients = Array.isArray(body.ingredients) ? body.ingredients : [];
     const normalizedIngredients = [];
 
@@ -328,15 +381,20 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       name: body.name,
       category: body.category || null,
       barcode: body.barcode || null,
+      variants,
       ingredients: normalizedIngredients,
-      sellingPrice: body.sellingPrice,
-      wastePercentage: body.wastePercentage ?? 0,
-      yield: body.yield ?? 1,
+      sellingPrice: primaryVariant.sellingPrice ?? 0,
+      wastePercentage: primaryVariant.wastePercentage ?? 0,
+      yield: primaryVariant.yield ?? 1,
       ...supplierUpdate
     };
   }
 
   if (businessType === 'wholesale') {
+    const variants = normalizeVariants('wholesale', body.variants, body.productId);
+    const primaryVariant = variants[0] || {};
+    const totalStockInUnits = variants.reduce((sum, variant) => sum + (variant.stockInUnits || 0), 0);
+
     // Assign fallback barcode: use SKU if no barcode provided
     const barcode = body.barcode || body.sku || null;
     
@@ -348,16 +406,17 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
       brand: body.brand || null,
       sku: body.sku,
       barcode,
-      unit: body.unit || 'piece',
-      bulkUnit: body.bulkUnit || 'carton',
-      piecesPerBulk: body.piecesPerBulk ?? 24,
-      costPricePerUnit: body.costPricePerUnit,
-      retailPricePerUnit: body.retailPricePerUnit,
+      unit: primaryVariant.unit || 'piece',
+      bulkUnit: primaryVariant.bulkUnit || 'carton',
+      piecesPerBulk: primaryVariant.piecesPerBulk ?? 24,
+      costPricePerUnit: primaryVariant.costPricePerUnit ?? 0,
+      retailPricePerUnit: primaryVariant.retailPricePerUnit ?? 0,
       wholesaleTiers: Array.isArray(body.wholesaleTiers) ? body.wholesaleTiers : [],
-      stockInUnits: body.stockInUnits || 0,
+      variants,
+      stockInUnits: totalStockInUnits,
       lowStockAlert: body.lowStockAlert ?? 10,
-      minWholesaleQty: body.minWholesaleQty ?? 10,
-      minBulkQty: body.minBulkQty ?? 1,
+      minWholesaleQty: primaryVariant.minWholesaleQty ?? 10,
+      minBulkQty: primaryVariant.minBulkQty ?? 1,
       ...(supplierId !== undefined && { supplierId }),
       ...supplierUpdate
     };

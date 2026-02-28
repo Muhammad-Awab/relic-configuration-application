@@ -1,6 +1,18 @@
 const mongoose = require('mongoose');
 const SupplierInfoSchema = require('./SupplierInfo');
 
+const VariantSchema = new mongoose.Schema(
+  {
+    variantId: { type: String, required: true, trim: true },
+    variantName: { type: String, required: true, trim: true },
+    barcode: { type: String, default: null },
+    sellingPrice: { type: Number, required: true, min: 0 },
+    yield: { type: Number, default: 1, min: 0 },
+    wastePercentage: { type: Number, default: 0, min: 0 }
+  },
+  { _id: false }
+);
+
 const RecipeProductSchema = new mongoose.Schema(
   {
     shop: {
@@ -30,6 +42,17 @@ const RecipeProductSchema = new mongoose.Schema(
         }
       ],
       default: []
+    },
+
+    variants: {
+      type: [VariantSchema],
+      default: [],
+      validate: {
+        validator: function (value) {
+          return Array.isArray(value) && value.length >= 1;
+        },
+        message: 'At least one variant is required'
+      }
     },
 
     sellingPrice: { type: Number, required: true, min: 0 },
