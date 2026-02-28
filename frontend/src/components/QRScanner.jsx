@@ -265,7 +265,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
       if (!foundProduct) {
         const errorMessage = lastError?.response?.data?.message || 'Product not found';
-        setError(`❌ ${errorMessage}`);
+        setError(`Error: ${errorMessage}`);
         setLoading(false);
         // Restart scanning after 2 seconds
         setTimeout(() => {
@@ -291,7 +291,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       console.error('Product search failed:', err);
       console.error('Error response:', err.response?.data);
       const errorMessage = err.response?.data?.message || err.message || 'Product not found';
-      setError(`❌ ${errorMessage}`);
+      setError(`Error: ${errorMessage}`);
       setProduct(null);
       setLoading(false);
       
@@ -337,7 +337,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       const productPrice = variant?.sellingPrice || variant?.retailPricePerUnit || foundProduct.sellingPrice || foundProduct.retailPricePerUnit || 0;
       const totalAmount = response.data.transaction.totalAmount.toFixed(2);
       
-      setSuccess(`✓ SALE COMPLETE! ${productName} - Rs ${totalAmount}`);
+      setSuccess(`Sale Complete: ${productName} - Rs ${totalAmount}`);
       setLoading(false);
       
       // Show success message for 2.5 seconds, then keep scanner stopped
@@ -359,7 +359,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
       console.error('Auto-sale failed:', err);
       console.error('Error response:', err.response?.data);
       const errorMsg = err.response?.data?.message || err.message || 'Failed to record sale';
-      setError(`❌ Sale failed: ${errorMsg}`);
+      setError(`Sale failed: ${errorMsg}`);
       setLoading(false);
       setProduct(null);
       
@@ -544,7 +544,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
             <div id={scannerId} className="scanner-view" />
             <div className="scanner-active-note">
               <div className="scanner-active-title">
-                🔍 SCANNING ACTIVE
+                SCANNING ACTIVE
               </div>
               <div className="scanner-active-subtitle">
                 Point camera at product QR code
@@ -616,7 +616,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
 
       {product && (
         <div className={`product-details ${scannedQR ? 'sale-complete-card' : 'sale-active-card'}`}>
-          <h3>{scannedQR ? '✓ Last Sale' : 'Product Selected'}: {product.name}</h3>
+          <h3>{scannedQR ? 'Last Sale' : 'Product Selected'}: {product.name}</h3>
           <div className="product-info product-summary-grid">
             <div className="summary-row">
               <span className="summary-label">Category</span>
@@ -671,7 +671,7 @@ const QRScanner = ({ shopId, onSaleComplete }) => {
             </div>
           ) : (
             <div className="sale-recorded-note">
-              <p className="sale-recorded-title">✓ Sale automatically recorded</p>
+              <p className="sale-recorded-title">Sale Recorded</p>
               <p className="sale-recorded-subtitle">Qty: 1 | Ready for next scan</p>
             </div>
           )}
