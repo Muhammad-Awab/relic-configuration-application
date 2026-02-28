@@ -180,6 +180,101 @@
   display: block;
 }
 
+/* Category Management */
+.category-dropdown-wrapper {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.category-dropdown-wrapper select {
+  flex: 1;
+}
+
+.category-add-inline {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+.category-add-inline input {
+  flex: 1;
+}
+
+.category-add-inline button {
+  padding: 11px 16px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Variant Cards */
+.variant-card {
+  margin-top: 16px;
+  padding: 20px;
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+  transition: all 0.3s ease;
+}
+
+.variant-card:hover {
+  border-color: #36454f;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.variant-card h4 {
+  margin: 0 0 16px 0;
+  color: #36454f;
+  font-size: 16px;
+  font-weight: 600;
+  padding-bottom: 10px;
+  border-bottom: 2px solid #e0e0e0;
+}
+
+.variant-warning {
+  color: #155724;
+  background: #d4edda;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-top: 12px;
+  font-weight: 500;
+  font-size: 14px;
+  border-left: 4px solid #28a745;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.variant-warning::before {
+  content: '\u2713';
+  font-size: 18px;
+  color: #28a745;
+}
+
+.variant-total-info {
+  background: #e8f5e9;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 16px 0;
+  font-size: 14px;
+  border-left: 4px solid #28a745;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.variant-total-info strong {
+  color: #2c3e50;
+}
+
+.stock-total {
+  color: #28a745;
+  font-weight: 600;
+  font-size: 16px;
+}
+
 .versions-section {
   margin: 20px 0;
   padding: 16px;
@@ -330,6 +425,28 @@
   .products-table th {
     font-size: 11px;
   }
+
+  /* Category & Variant Responsive */
+  .category-dropdown-wrapper {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .category-add-inline {
+    flex-direction: column;
+  }
+
+  .category-add-inline button {
+    width: 100%;
+  }
+
+  .variant-card {
+    padding: 16px;
+  }
+
+  .variant-card h4 {
+    font-size: 15px;
+  }
 }
 
 @media (max-width: 480px) {
@@ -414,5 +531,19 @@
 
   .products-table th {
     font-size: 10px;
+  }
+
+  /* Category & Variant Responsive Small */
+  .variant-card {
+    padding: 12px;
+  }
+
+  .variant-card h4 {
+    font-size: 14px;
+  }
+
+  .category-add-inline input,
+  .category-add-inline button {
+    font-size: 13px;
   }
 }

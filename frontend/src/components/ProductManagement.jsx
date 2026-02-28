@@ -4,15 +4,18 @@ import { getBusinessTypeProductFields, getFieldsBySection } from '../utils/produ
 import Toast from './Toast';
 import './ProductManagement.css';
 
-const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
+const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAdded }) => {
   const [products, setProducts] = useState([]);
-  const [showForm, setShowForm] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [businessType, setBusinessType] = useState(propBusinessType || 'product');
   const [toast, setToast] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [formData, setFormData] = useState({});
+  const [showCategoryInput, setShowCategoryInput] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
 
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
@@ -57,6 +60,13 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
       return false;
     });
+
+    // For clothing, ensure at least 1 variant is present
+    if (businessType === 'clothing') {
+      if (!formData.variants || formData.variants.length === 0) {
+        missing.push({ label: 'At least one variant' });
+      }
+    }
 
     return missing;
   };
@@ -103,6 +113,8 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
     }
 
     fetchProducts();
+    fetchCategories();
+    fetchSuppliers();
   }, [shopId, propBusinessType]);
 
   useEffect(() => {
@@ -139,6 +151,55 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
     }
   };
 
+  const fetchCategories = async () => {
+    try {
+      const response = await axios.get(
+        `${process.env.REACT_APP_API_URL}/categories?shop=${shopId}`,
+        { headers }
+      );
+      setCategories(response.data.categories || []);
+    } catch (err) {
+      console.log('Failed to fetch categories:', err);
+      // Categories are optional, so don't show error to user
+    }
+  };
+
+  const fetchSuppliers = async () => {
+    try {
+      const response = await axios.get(
+        `${process.env.REACT_APP_API_URL}/suppliers?shop=${shopId}`,
+        { headers }
+      );
+      setSuppliers(response.data.suppliers || []);
+    } catch (err) {
+      console.log('Failed to fetch suppliers:', err);
+      // Suppliers are optional
+    }
+  };
+
+  const handleAddCategory = async () => {
+    if (!newCategoryName.trim()) {
+      setToast({ type: 'warning', message: 'Please enter a category name' });
+      return;
+    }
+
+    try {
+      const response = await axios.post(
+        `${process.env.REACT_APP_API_URL}/categories`,
+        { shop: shopId, name: newCategoryName.trim(), businessType },
+        { headers }
+      );
+      
+      setCategories([...categories, response.data.category]);
+      setFormData({ ...formData, category: newCategoryName.trim() });
+      setNewCategoryName('');
+      setShowCategoryInput(false);
+      setToast({ type: 'success', message: 'Category added successfully' });
+    } catch (err) {
+      setToast({ type: 'error', message: err.response?.data?.message || 'Failed to add category' });
+    }
+  };
+
   const handleChange = (e) => {
     const { name, value } = e.target;
     const isNumeric = numericFieldSet.has(name);
@@ -161,18 +222,37 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
   const handleVariantChange = (index, field, value) => {
     const updated = [...(formData.variants || [])];
     const numericFields = ['costPrice', 'sellingPrice', 'stockQuantity'];
-    updated[index] = {
-      ...updated[index],
-      [field]: numericFields.includes(field) ? (value === '' ? 0 : parseFloat(value)) : value
-    };
-    setFormData({ ...formData, variants: updated });
+    
+    // Handle colors as comma-separated values
+    if (field === 'colors') {
+      updated[index] = {
+        ...updated[index],
+        colors: typeof value === 'string' ? value.split(',').map(c => c.trim()).filter(Boolean) : []
+      };
+    } else {
+      updated[index] = {
+        ...updated[index],
+        [field]: numericFields.includes(field) ? (value === '' ? 0 : parseFloat(value)) : value
+      };
+    }
+    
+    // Auto-calculate totalStockQuantity from all variants
+    const totalStock = updated.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+    
+    setFormData({ 
+      ...formData, 
+      variants: updated,
+      totalStockQuantity: totalStock
+    });
   };
 
   const addVariant = () => {
     const updated = [...(formData.variants || [])];
+    const variantNumber = updated.length + 1;
     updated.push({
+      variantId: `${formData.productId || 'V'}-VAR${variantNumber}`,
       size: '',
-      color: '',
+      colors: [],
       sku: '',
       barcode: '',
       costPrice: 0,
@@ -180,13 +260,29 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       stockQuantity: 0,
       images: []
     });
-    setFormData({ ...formData, variants: updated });
+    
+    // Auto-calculate totalStockQuantity
+    const totalStock = updated.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+    
+    setFormData({ 
+      ...formData, 
+      variants: updated,
+      totalStockQuantity: totalStock
+    });
   };
 
   const removeVariant = (index) => {
     const updated = [...(formData.variants || [])];
     updated.splice(index, 1);
-    setFormData({ ...formData, variants: updated });
+    
+    // Auto-calculate totalStockQuantity
+    const totalStock = updated.reduce((sum, variant) => sum + (variant.stockQuantity || 0), 0);
+    
+    setFormData({ 
+      ...formData, 
+      variants: updated,
+      totalStockQuantity: totalStock
+    });
   };
 
   const handleIngredientChange = (index, field, value) => {
@@ -262,7 +358,6 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
   const handleEdit = (product) => {
     const base = getDefaultFormData(businessType);
     setEditingId(product._id);
-    setShowForm(true);
 
     // Extract supplier info from product
     const supplier = product.supplier ? {
@@ -279,7 +374,10 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       setFormData({
         ...base,
         ...product,
-        variants: product.variants || [],
+        variants: (product.variants || []).map(v => ({
+          ...v,
+          colors: Array.isArray(v.colors) ? v.colors : (v.color ? [v.color] : []) // Handle both old and new schema
+        })),
         supplier
       });
       return;
@@ -333,6 +431,13 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       setToast({ type: 'warning', message: errorMsg });
       return;
     }
+
+    // For clothing, validate that totalStockQuantity matches sum of variant stocks
+    if (businessType === 'clothing' && formData.variants && formData.variants.length > 0) {
+      const variantStockSum = formData.variants.reduce((sum, v) => sum + (v.stockQuantity || 0), 0);
+      formData.totalStockQuantity = variantStockSum; // Auto-calculate
+    }
+
     setLoading(true);
 
     try {
@@ -370,7 +475,9 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
       }
 
       fetchProducts();
-      setShowForm(false);
+      if (onProductAdded) {
+        onProductAdded(); // Notify parent component to refresh
+      }
       setFormData(getDefaultFormData(businessType));
       setEditingId(null);
     } catch (err) {
@@ -391,6 +498,9 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
         );
         setToast({ type: 'success', message: 'Product deleted successfully' });
         fetchProducts();
+        if (onProductAdded) {
+          onProductAdded(); // Notify parent component to refresh
+        }
       } catch (err) {
         const errorMsg = 'Failed to delete product';
         setError(errorMsg);
@@ -401,6 +511,125 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
   const renderField = (field) => {
     const value = formData[field.name] ?? '';
+
+    // Skip rendering read-only fields in forms - for clothing, show calculated value
+    if (field.readOnly) {
+      const displayValue = field.name === 'totalStockQuantity' && businessType === 'clothing'
+        ? (formData.variants || []).reduce((sum, v) => sum + (v.stockQuantity || 0), 0)
+        : value;
+      
+      return (
+        <input
+          key={field.name}
+          type="text"
+          name={field.name}
+          value={displayValue}
+          readOnly
+          disabled
+          style={{ backgroundColor: '#e8f5e9', cursor: 'not-allowed', fontWeight: '600', color: '#28a745' }}
+          placeholder="Auto-calculated from variants"
+        />
+      );
+    }
+
+    // Special handling for category field
+    if (field.name === 'category') {
+      return (
+        <div key={field.name}>
+          {categories.length > 0 ? (
+            <div className="category-dropdown-wrapper">
+              <select
+                name={field.name}
+                value={value}
+                onChange={handleChange}
+                required={field.required}
+              >
+                <option value="">-- Select Category --</option>
+                {categories.map((cat) => (
+                  <option key={cat._id} value={cat.name}>
+                    {cat.name}
+                  </option>
+                ))}
+                <option value="__ADD_NEW__">+ Add New Category</option>
+              </select>
+              {value === '__ADD_NEW__' && !showCategoryInput && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setShowCategoryInput(true);
+                    setFormData({ ...formData, category: '' });
+                  }}
+                >
+                  Add New
+                </button>
+              )}
+            </div>
+          ) : null}
+          
+          {(showCategoryInput || categories.length === 0) && (
+            <div className="category-add-inline">
+              <input
+                type="text"
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                placeholder="Enter new category name"
+              />
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={handleAddCategory}
+              >
+                Save
+              </button>
+              {categories.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    setShowCategoryInput(false);
+                    setNewCategoryName('');
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          )}
+          
+          {!showCategoryInput && categories.length === 0 && (
+            <input
+              type="text"
+              name={field.name}
+              value={value}
+              onChange={handleChange}
+              required={field.required}
+              placeholder="Enter category name"
+            />
+          )}
+        </div>
+      );
+    }
+
+    // Special handling for supplier field
+    if (field.name === 'supplier') {
+      return (
+        <select
+          key={field.name}
+          name={field.name}
+          value={value}
+          onChange={handleChange}
+          required={field.required}
+        >
+          <option value="">-- Select Supplier --</option>
+          {suppliers.map((supp) => (
+            <option key={supp._id} value={supp.name}>
+              {supp.name}
+            </option>
+          ))}
+        </select>
+      );
+    }
 
     switch (field.type) {
       case 'textarea':
@@ -517,22 +746,18 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
       <div className="header">
         <div>
-          <h2>Product Management</h2>
+          <h2>Add Product</h2>
           {businessType && (
             <p style={{ color: '#666', marginTop: '5px', fontSize: '14px' }}>
               {businessTypeConfig.label} • {businessTypeConfig.description}
             </p>
           )}
         </div>
-        <button onClick={() => setShowForm(!showForm)} className="btn-primary">
-          {showForm ? 'Cancel' : 'Add Product'}
-        </button>
       </div>
 
       {error && <div className="error-message">{error}</div>}
 
-      {showForm && (
-        <form onSubmit={handleSubmit} className="product-form">
+      <form onSubmit={handleSubmit} className="product-form">
           <div className="form-section">
             <h3>Basic Information</h3>
             <div className="form-row">
@@ -561,93 +786,121 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
 
           {businessType === 'clothing' && (
             <div className="form-section">
-              <h3>Variants</h3>
+              <h3>Variants (At least 1 required) *</h3>
               <button type="button" className="btn-secondary" onClick={addVariant}>
                 Add Variant
               </button>
               {(formData.variants || []).length === 0 ? (
-                <p style={{ color: '#666', marginTop: '10px' }}>No variants added yet.</p>
+                <p className="variant-warning">At least one variant is required for clothing products.</p>
               ) : (
-                (formData.variants || []).map((variant, idx) => (
-                  <div key={`variant-${idx}`} className="form-row" style={{ marginTop: '10px' }}>
-                    <div className="form-group">
-                      <label>Size *</label>
-                      <input
-                        type="text"
-                        value={variant.size || ''}
-                        onChange={(e) => handleVariantChange(idx, 'size', e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Color *</label>
-                      <input
-                        type="text"
-                        value={variant.color || ''}
-                        onChange={(e) => handleVariantChange(idx, 'color', e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>SKU *</label>
-                      <input
-                        type="text"
-                        value={variant.sku || ''}
-                        onChange={(e) => handleVariantChange(idx, 'sku', e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Barcode</label>
-                      <input
-                        type="text"
-                        value={variant.barcode || ''}
-                        onChange={(e) => handleVariantChange(idx, 'barcode', e.target.value)}
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Cost Price *</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={variant.costPrice || 0}
-                        onChange={(e) => handleVariantChange(idx, 'costPrice', e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Selling Price *</label>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={variant.sellingPrice || 0}
-                        onChange={(e) => handleVariantChange(idx, 'sellingPrice', e.target.value)}
-                        required
-                      />
-                    </div>
-                    <div className="form-group">
-                      <label>Stock Quantity</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={variant.stockQuantity || 0}
-                        onChange={(e) => handleVariantChange(idx, 'stockQuantity', e.target.value)}
-                      />
-                    </div>
-                    <div className="form-group" style={{ alignSelf: 'flex-end' }}>
-                      <button type="button" className="btn-danger" onClick={() => removeVariant(idx)}>
-                        Remove
-                      </button>
-                    </div>
+                <>
+                  <div className="variant-total-info">
+                    <strong>Total Stock (All Variants): </strong>
+                    <span className="stock-total">
+                      {(formData.variants || []).reduce((sum, v) => sum + (v.stockQuantity || 0), 0)} units
+                    </span>
                   </div>
-                ))
+                  {(formData.variants || []).map((variant, idx) => (
+                    <div key={`variant-${idx}`} className="variant-card">
+                      <h4>Variant #{idx + 1}</h4>
+                      <div className="form-row">
+                        <div className="form-group">
+                          <label>Variant ID *</label>
+                          <input
+                            type="text"
+                            value={variant.variantId || ''}
+                            onChange={(e) => handleVariantChange(idx, 'variantId', e.target.value)}
+                            placeholder="V-001"
+                            required
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Size *</label>
+                          <input
+                            type="text"
+                            value={variant.size || ''}
+                            onChange={(e) => handleVariantChange(idx, 'size', e.target.value)}
+                            placeholder="M, L, XL"
+                            required
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Colors (comma-separated) *</label>
+                          <input
+                            type="text"
+                            value={Array.isArray(variant.colors) ? variant.colors.join(', ') : ''}
+                            onChange={(e) => handleVariantChange(idx, 'colors', e.target.value)}
+                            placeholder="Red, Blue, Green"
+                            required
+                          />
+                          <small>Enter multiple colors separated by commas</small>
+                        </div>
+                      </div>
+                      <div className="form-row">
+                        <div className="form-group">
+                          <label>SKU *</label>
+                          <input
+                            type="text"
+                            value={variant.sku || ''}
+                            onChange={(e) => handleVariantChange(idx, 'sku', e.target.value)}
+                            placeholder="SKU-001"
+                            required
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Barcode</label>
+                          <input
+                            type="text"
+                            value={variant.barcode || ''}
+                            onChange={(e) => handleVariantChange(idx, 'barcode', e.target.value)}
+                            placeholder="1234567890"
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Cost Price *</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={variant.costPrice || 0}
+                            onChange={(e) => handleVariantChange(idx, 'costPrice', e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Selling Price *</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={variant.sellingPrice || 0}
+                            onChange={(e) => handleVariantChange(idx, 'sellingPrice', e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="form-group">
+                          <label>Stock Quantity *</label>
+                          <input
+                            type="number"
+                            min="0"
+                            value={variant.stockQuantity || 0}
+                            onChange={(e) => handleVariantChange(idx, 'stockQuantity', e.target.value)}
+                            required
+                          />
+                          <small>Total: {(formData.variants || []).reduce((sum, v) => sum + (v.stockQuantity || 0), 0)} units</small>
+                        </div>
+                        <div className="form-group" style={{ alignSelf: 'flex-end' }}>
+                          <button type="button" className="btn-danger" onClick={() => removeVariant(idx)}>
+                            Remove
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </>
               )}
             </div>
-          )}
-
-          {businessType === 'recipe' && (
+          )}          {businessType === 'recipe' && (
             <div className="form-section">
               <h3>Ingredients</h3>
               <button type="button" className="btn-secondary" onClick={addIngredient}>
@@ -785,6 +1038,20 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
             </div>
           </div>
 
+          {getFieldsBySection(businessType, 'supplier').length > 0 && (
+            <div className="form-section">
+              <h3>Supplier Information</h3>
+              <div className="form-row">
+                {getFieldsBySection(businessType, 'supplier').map((field) => (
+                  <div key={field.name} className="form-group">
+                    <label>{field.label} {field.required && '*'}</label>
+                    {renderField(field)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {businessType === 'wholesale' && (
             <div className="form-section">
               <h3>Wholesale Tiers</h3>
@@ -840,146 +1107,22 @@ const ProductManagement = ({ shopId, businessType: propBusinessType }) => {
             </div>
           )}
 
-          <div className="form-section">
-            <h3>Supplier Information {!editingId && '*'}</h3>
-            <p style={{ color: '#666', fontSize: '12px', marginBottom: '10px' }}>
-              {editingId ? 'Update supplier details (optional on edit)' : 'Supplier information is required for new products'}
-            </p>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Supplier Name {!editingId && '*'}</label>
-                <input
-                  type="text"
-                  value={formData.supplier?.name || ''}
-                  onChange={(e) => handleSupplierChange('name', e.target.value)}
-                  placeholder="ABC Traders"
-                  required={!editingId}
-                />
-              </div>
-              <div className="form-group">
-                <label>Contact Phone {!editingId && '*'}</label>
-                <input
-                  type="text"
-                  value={formData.supplier?.phone || ''}
-                  onChange={(e) => handleSupplierChange('phone', e.target.value)}
-                  placeholder="0300-1234567"
-                  required={!editingId}
-                />
-              </div>
-              <div className="form-group">
-                <label>Email {!editingId && '*'}</label>
-                <input
-                  type="email"
-                  value={formData.supplier?.email || ''}
-                  onChange={(e) => handleSupplierChange('email', e.target.value)}
-                  placeholder="supplier@example.com"
-                  required={!editingId}
-                />
-              </div>
-            </div>
-            <div className="form-row">
-              <div className="form-group">
-                <label>Address {!editingId && '*'}</label>
-                <textarea
-                  value={formData.supplier?.address || ''}
-                  onChange={(e) => handleSupplierChange('address', e.target.value)}
-                  placeholder="123 Main Street, City"
-                  rows="2"
-                  required={!editingId}
-                />
-              </div>
-              <div className="form-group">
-                <label>Products Supplied {!editingId && '*'}</label>
-                <input
-                  type="text"
-                  value={formData.supplier?.suppliesProducts || ''}
-                  onChange={(e) => handleSupplierChange('suppliesProducts', e.target.value)}
-                  placeholder="Rice, Flour, Sugar (comma-separated)"
-                  required={!editingId}
-                />
-                <small style={{ display: 'block', marginTop: '5px', color: '#666' }}>
-                  Enter product names separated by commas
-                </small>
-              </div>
-            </div>
-          </div>
-
           <div className="form-actions">
             <button type="submit" disabled={loading} className="btn-primary">
-              {loading ? 'Saving...' : 'Save Product'}
+              {loading ? 'Saving...' : editingId ? 'Update Product' : 'Save Product'}
             </button>
             <button
               type="button"
               onClick={() => {
-                setShowForm(false);
                 setFormData(getDefaultFormData(businessType));
                 setEditingId(null);
               }}
               className="btn-secondary"
             >
-              Cancel
+              Reset Form
             </button>
           </div>
         </form>
-      )}
-
-      <div className="products-table">
-        <h3>Products List</h3>
-        {products.length === 0 ? (
-          <p style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
-            No products found. Click "Add Product" to get started.
-          </p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Category</th>
-                <th>Stock</th>
-                <th>Price</th>
-                <th>Supplier</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.map((product) => (
-                <tr key={product._id}>
-                  <td>{product.name}</td>
-                  <td>{product.category || '-'}</td>
-                  <td>{getStockDisplay(product)}</td>
-                  <td>{getPriceDisplay(product)}</td>
-                  <td>
-                    {product.supplier?.name ? (
-                      <div style={{ fontSize: '12px' }}>
-                        <div style={{ fontWeight: '500' }}>{product.supplier.name}</div>
-                        <div style={{ color: '#666' }}>{product.supplier.phone}</div>
-                      </div>
-                    ) : (
-                      '-'
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      onClick={() => handleEdit(product)}
-                      className="btn-secondary"
-                      style={{ fontSize: '12px', padding: '5px 10px', marginRight: '6px' }}
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => handleDelete(product._id)}
-                      className="btn-danger"
-                      style={{ fontSize: '12px', padding: '5px 10px' }}
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
     </div>
   );
 };

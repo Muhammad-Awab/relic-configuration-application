@@ -8,11 +8,24 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
   const [activeTab, setActiveTab] = useState('overview');
   const [shopInfo, setShopInfo] = useState(null);
   const [shopkeepers, setShopkeepers] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
+  const [products, setProducts] = useState([]);
   const [showNewShopkeeperForm, setShowNewShopkeeperForm] = useState(false);
   const [newShopkeeperData, setNewShopkeeperData] = useState({
     name: '',
     email: '',
     password: ''
+  });
+  const [showSupplierForm, setShowSupplierForm] = useState(false);
+  const [editingSupplier, setEditingSupplier] = useState(null);
+  const [supplierFormData, setSupplierFormData] = useState({
+    name: '',
+    contactNumber: '',
+    email: '',
+    address: '',
+    notes: '',
+    isActive: true
   });
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
@@ -21,6 +34,9 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
     if (shopId) {
       fetchShopInfo();
       fetchShopkeepers();
+      fetchCategories();
+      fetchSuppliers();
+      fetchProducts();
     }
   }, []);
 
@@ -46,6 +62,85 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
     } catch (error) {
       console.error('Failed to fetch shopkeepers:', error);
     }
+  };
+
+  const fetchCategories = async () => {
+    try {
+      const response = await axios.get(
+        `${process.env.REACT_APP_API_URL}/categories?shop=${shopId}`,
+        { headers }
+      );
+      setCategories(response.data.categories || []);
+    } catch (error) {
+      console.error('Failed to fetch categories:', error);
+    }
+  };
+
+  const fetchSuppliers = async () => {
+    try {
+      const response = await axios.get(
+        `${process.env.REACT_APP_API_URL}/suppliers?shop=${shopId}`,
+        { headers }
+      );
+      setSuppliers(response.data.suppliers || []);
+    } catch (error) {
+      console.error('Failed to fetch suppliers:', error);
+    }
+  };
+
+  const fetchProducts = async () => {
+    try {
+      const response = await axios.get(
+        `${process.env.REACT_APP_API_URL}/products?shop=${shopId}`,
+        { headers }
+      );
+      setProducts(response.data.products || []);
+    } catch (error) {
+      console.error('Failed to fetch products:', error);
+    }
+  };
+
+  const getStockDisplay = (product) => {
+    const businessType = shopInfo?.businessType;
+    
+    if (businessType === 'clothing') {
+      return (product.variants || []).reduce(
+        (sum, variant) => sum + (variant.stockQuantity || 0),
+        0
+      );
+    }
+
+    if (businessType === 'wholesale') {
+      return product.stockInUnits ?? 0;
+    }
+
+    if (businessType === 'recipe') {
+      return '-';
+    }
+
+    return product.stockQuantity ?? 0;
+  };
+
+  const getPriceDisplay = (product) => {
+    const businessType = shopInfo?.businessType;
+    
+    if (businessType === 'clothing') {
+      const prices = (product.variants || []).map((v) => v.sellingPrice || 0);
+      if (prices.length === 0) return '-';
+      const min = Math.min(...prices);
+      const max = Math.max(...prices);
+      return min === max ? `Rs ${min.toFixed(2)}` : `Rs ${min.toFixed(2)} - Rs ${max.toFixed(2)}`;
+    }
+
+    if (businessType === 'wholesale') {
+      return `Rs ${(product.retailPricePerUnit || 0).toFixed(2)}`;
+    }
+
+    if (businessType === 'recipe') {
+      return `Rs ${(product.sellingPrice || 0).toFixed(2)}`;
+    }
+
+    return `Rs ${(product.sellingPrice || 0).toFixed(2)}`;
   };
 
   const handleCreateShopkeeper = async (e) => {
@@ -106,6 +201,127 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
     }
   };
 
+  const handleSupplierFormChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setSupplierFormData((prev) => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value
+    }));
+  };
+
+  const handleAddSupplier = async (e) => {
+    e.preventDefault();
+    if (!supplierFormData.name) {
+      alert('Supplier name is required');
+      return;
+    }
+
+    try {
+      const response = await axios.post(
+        `${process.env.REACT_APP_API_URL}/suppliers`,
+        { ...supplierFormData, shop: shopId },
+        { headers }
+      );
+      
+      setSuppliers([...suppliers, response.data.supplier]);
+      setSupplierFormData({
+        name: '',
+        contactNumber: '',
+        email: '',
+        address: '',
+        notes: '',
+        isActive: true
+      });
+      setShowSupplierForm(false);
+      alert('Supplier added successfully');
+    } catch (error) {
+      console.error('Failed to add supplier:', error);
+      alert(error.response?.data?.message || 'Failed to add supplier');
+    }
+  };
+
+  const handleEditSupplier = (supplier) => {
+    setEditingSupplier(supplier);
+    setSupplierFormData({
+      name: supplier.name,
+      contactNumber: supplier.contactNumber || '',
+      email: supplier.email || '',
+      address: supplier.address || '',
+      notes: supplier.notes || '',
+      isActive: supplier.isActive
+    });
+    setShowSupplierForm(true);
+    setActiveTab('add-supplier');
+  };
+
+  const handleUpdateSupplier = async (e) => {
+    e.preventDefault();
+    if (!supplierFormData.name) {
+      alert('Supplier name is required');
+      return;
+    }
+
+    try {
+      const response = await axios.put(
+        `${process.env.REACT_APP_API_URL}/suppliers/${editingSupplier._id}`,
+        { ...supplierFormData, shop: shopId },
+        { headers }
+      );
+      
+      setSuppliers(suppliers.map((s) => 
+        s._id === editingSupplier._id ? response.data.supplier : s
+      ));
+      setSupplierFormData({
+        name: '',
+        contactNumber: '',
+        email: '',
+        address: '',
+        notes: '',
+        isActive: true
+      });
+      setEditingSupplier(null);
+      setShowSupplierForm(false);
+      alert('Supplier updated successfully');
+    } catch (error) {
+      console.error('Failed to update supplier:', error);
+      alert(error.response?.data?.message || 'Failed to update supplier');
+    }
+  };
+
+  const handleDeleteSupplier = async (supplierId) => {
+    if (!window.confirm('Are you sure you want to delete this supplier?')) {
+      return;
+    }
+
+    try {
+      await axios.delete(
+        `${process.env.REACT_APP_API_URL}/suppliers/${supplierId}`,
+        { headers }
+      );
+      setSuppliers(suppliers.filter((s) => s._id !== supplierId));
+      alert('Supplier deleted successfully');
+    } catch (error) {
+      console.error('Failed to delete supplier:', error);
+      alert(error.response?.data?.message || 'Failed to delete supplier');
+    }
+  };
+
+  const handleToggleSupplierStatus = async (supplierId, currentStatus) => {
+    try {
+      const response = await axios.put(
+        `${process.env.REACT_APP_API_URL}/suppliers/${supplierId}`,
+        { isActive: !currentStatus, shop: shopId },
+        { headers }
+      );
+      setSuppliers(suppliers.map((s) => 
+        s._id === supplierId ? response.data.supplier : s
+      ));
+    } catch (error) {
+      console.error('Failed to update supplier status:', error);
+      alert('Failed to update supplier status');
+    }
+  };
+
   return (
     <div className="admin-dashboard">
       <div className="navbar">
@@ -133,10 +349,34 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
             Shopkeepers
           </button>
           <button
-            className={`nav-btn ${activeTab === 'products' ? 'active' : ''}`}
-            onClick={() => setActiveTab('products')}
+            className={`nav-btn ${activeTab === 'add-product' ? 'active' : ''}`}
+            onClick={() => setActiveTab('add-product')}
           >
-            Products
+            Add Product
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'all-products' ? 'active' : ''}`}
+            onClick={() => setActiveTab('all-products')}
+          >
+            All Products
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'categories' ? 'active' : ''}`}
+            onClick={() => setActiveTab('categories')}
+          >
+            Categories
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'add-supplier' ? 'active' : ''}`}
+            onClick={() => setActiveTab('add-supplier')}
+          >
+            Add Supplier
+          </button>
+          <button
+            className={`nav-btn ${activeTab === 'all-suppliers' ? 'active' : ''}`}
+            onClick={() => setActiveTab('all-suppliers')}
+          >
+            All Suppliers
           </button>
           <button
             className={`nav-btn ${activeTab === 'analytics' ? 'active' : ''}`}
@@ -283,8 +523,268 @@ const AdminDashboard = ({ user, shopId, onLogout }) => {
             </div>
           )}
 
-          {activeTab === 'products' && (
-            <ProductManagement shopId={shopId} businessType={shopInfo?.businessType} />
+          {activeTab === 'add-product' && (
+            <ProductManagement 
+              shopId={shopId} 
+              businessType={shopInfo?.businessType}
+              onProductAdded={fetchProducts}
+            />
+          )}
+
+          {activeTab === 'all-products' && (
+            <div className="content-section">
+              <h2>All Products</h2>
+              <div className="data-table">
+                {products.length === 0 ? (
+                  <p style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
+                    No products found. Click "Add Product" to get started.
+                  </p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Product ID</th>
+                        <th>Name</th>
+                        <th>Category</th>
+                        <th>Stock</th>
+                        <th>Price</th>
+                        <th>Supplier</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {products.map((product) => (
+                        <tr key={product._id}>
+                          <td><strong>{product.productId || '-'}</strong></td>
+                          <td>{product.name}</td>
+                          <td>{product.category || '-'}</td>
+                          <td>{getStockDisplay(product)}</td>
+                          <td>{getPriceDisplay(product)}</td>
+                          <td>
+                            {product.supplier?.name ? (
+                              <div style={{ fontSize: '12px' }}>
+                                <div style={{ fontWeight: '500' }}>{product.supplier.name}</div>
+                                <div style={{ color: '#666' }}>{product.supplier.contactNumber}</div>
+                              </div>
+                            ) : (
+                              '-'
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'categories' && (
+            <div className="content-section">
+              <h2>Categories</h2>
+              <div className="data-table">
+                {categories.length > 0 ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Products Count</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {categories.map((category) => (
+                        <tr key={category._id}>
+                          <td>{category.name}</td>
+                          <td>{category.products ? category.products.length : 0}</td>
+                          <td>
+                            <span className="badge">Active</span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p>No categories found</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'add-supplier' && (
+            <div className="content-section">
+              <h2>{editingSupplier ? 'Edit Supplier' : 'Add New Supplier'}</h2>
+              
+              {!showSupplierForm && !editingSupplier && (
+                <button
+                  onClick={() => setShowSupplierForm(true)}
+                  className="btn-primary"
+                  style={{ marginBottom: '20px' }}
+                >
+                  + Create Supplier
+                </button>
+              )}
+
+              {(showSupplierForm || editingSupplier) && (
+                <form onSubmit={editingSupplier ? handleUpdateSupplier : handleAddSupplier} className="supplier-form">
+                  <div className="form-grid">
+                    <div className="form-group">
+                      <label>Supplier Name *</label>
+                      <input
+                        type="text"
+                        name="name"
+                        value={supplierFormData.name}
+                        onChange={handleSupplierFormChange}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>Contact Number *</label>
+                      <input
+                        type="text"
+                        name="contactNumber"
+                        value={supplierFormData.contactNumber}
+                        onChange={handleSupplierFormChange}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>Email</label>
+                      <input
+                        type="email"
+                        name="email"
+                        value={supplierFormData.email}
+                        onChange={handleSupplierFormChange}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label>Address</label>
+                      <input
+                        type="text"
+                        name="address"
+                        value={supplierFormData.address}
+                        onChange={handleSupplierFormChange}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Notes</label>
+                    <textarea
+                      name="notes"
+                      value={supplierFormData.notes}
+                      onChange={handleSupplierFormChange}
+                      rows="3"
+                    />
+                  </div>
+
+                  <div className="form-group">
+                    <label>
+                      <input
+                        type="checkbox"
+                        name="isActive"
+                        checked={supplierFormData.isActive}
+                        onChange={handleSupplierFormChange}
+                        style={{ marginRight: '8px' }}
+                      />
+                      Active Status
+                    </label>
+                  </div>
+
+                  <div className="form-actions">
+                    <button type="submit" className="btn-primary">
+                      {editingSupplier ? 'Update Supplier' : 'Add Supplier'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSupplierForm(false);
+                        setEditingSupplier(null);
+                        setSupplierFormData({
+                          name: '',
+                          contactNumber: '',
+                          email: '',
+                          address: '',
+                          notes: '',
+                          isActive: true
+                        });
+                      }}
+                      className="btn-secondary"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'all-suppliers' && (
+            <div className="content-section">
+              <h2>All Suppliers</h2>
+              <div className="data-table">
+                {suppliers.length > 0 ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Contact Number</th>
+                        <th>Email</th>
+                        <th>Address</th>
+                        <th>Products Supplied</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {suppliers.map((supplier) => (
+                        <tr key={supplier._id}>
+                          <td><strong>{supplier.name}</strong></td>
+                          <td>{supplier.contactNumber || '-'}</td>
+                          <td>{supplier.email || '-'}</td>
+                          <td>{supplier.address || '-'}</td>
+                          <td>{supplier.suppliesProducts ? supplier.suppliesProducts.length : 0}</td>
+                          <td>
+                            <span className={`badge ${supplier.isActive ? 'active' : 'inactive'}`}>
+                              {supplier.isActive ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td>
+                            <button
+                              onClick={() => handleEditSupplier(supplier)}
+                              className="btn-secondary"
+                              style={{ fontSize: '12px', padding: '5px 10px', marginRight: '6px' }}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => handleToggleSupplierStatus(supplier._id, supplier.isActive)}
+                              className={supplier.isActive ? 'btn-warning' : 'btn-primary'}
+                              style={{ fontSize: '12px', padding: '5px 10px', marginRight: '6px' }}
+                            >
+                              {supplier.isActive ? 'Deactivate' : 'Activate'}
+                            </button>
+                            <button
+                              onClick={() => handleDeleteSupplier(supplier._id)}
+                              className="btn-danger"
+                              style={{ fontSize: '12px', padding: '5px 10px' }}
+                            >
+                              Delete
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p style={{ textAlign: 'center', color: '#999', padding: '20px' }}>
+                    No suppliers found. Click "Add Supplier" to get started.
+                  </p>
+                )}
+              </div>
+            </div>
           )}
 
           {activeTab === 'analytics' && (

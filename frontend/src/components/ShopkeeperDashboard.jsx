@@ -8,6 +8,10 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
   const [stats, setStats] = useState(null);
   const [recentTransactions, setRecentTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchId, setSearchId] = useState('');
+  const [searchResults, setSearchResults] = useState([]);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchError, setSearchError] = useState('');
   const token = localStorage.getItem('token');
   const headers = { Authorization: `Bearer ${token}` };
 
@@ -34,13 +38,48 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
     fetchDashboardData();
   };
 
-  if (loading) return <div className="loading">Loading...</div>;
+  const handleIdSearch = async (e) => {
+    e.preventDefault();
+    if (!searchId.trim()) {
+      setSearchError('Please enter a Product ID or Variant ID');
+      return;
+    }
+
+    setSearchLoading(true);
+    setSearchError('');
+    setSearchResults([]);
+
+    try {
+      const response = await axios.get(
+        `${process.env.REACT_APP_API_URL}/products/search/id`,
+        {
+          params: { id: searchId.trim(), shop: shopId },
+          headers
+        }
+      );
+
+      setSearchResults(response.data.products || []);
+      if (!response.data.products || response.data.products.length === 0) {
+        setSearchError('No products found with this ID');
+      }
+    } catch (err) {
+      setSearchError(err.response?.data?.message || 'Failed to search products');
+    } finally {
+      setSearchLoading(false);
+    }
+  };
+
+  const clearSearch = () => {
+    setSearchId('');
+    setSearchResults([]);
+    setSearchError('');
+  };
 
   return (
     <div className="shopkeeper-dashboard">
       <div className="navbar">
         <div className="logo">
-          <h1>Inventory Management</h1>
+          <h1>Dashboard</h1>
         </div>
         <div className="user-info">
           <span>{user.name} ({user.role})</span>
@@ -68,6 +107,12 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
             Point of Sale
           </button>
           <button
+            className={`tab-btn ${activeTab === 'inventory' ? 'active' : ''}`}
+            onClick={() => setActiveTab('inventory')}
+          >
+            Check Inventory
+          </button>
+          <button
             className={`tab-btn ${activeTab === 'transactions' ? 'active' : ''}`}
             onClick={() => setActiveTab('transactions')}
           >
@@ -78,6 +123,99 @@ const ShopkeeperDashboard = ({ user, shopId, onLogout }) => {
         <div className="tab-content">
           {activeTab === 'sell' && (
             <QRScanner shopId={shopId} onSaleComplete={handleSaleComplete} />
+          )}
+
+          {activeTab === 'inventory' && (
+            <div className="inventory-check-section">
+              <h3>Check Product Stock</h3>
+              <form onSubmit={handleIdSearch} className="search-form">
+                <div className="search-form-group">
+                  <div className="search-input-wrapper">
+                    <label>Product ID or Variant ID</label>
+                    <input
+                      type="text"
+                      value={searchId}
+                      onChange={(e) => setSearchId(e.target.value)}
+                      placeholder="Enter Product ID or Variant ID"
+                    />
+                  </div>
+                  <button 
+                    type="submit" 
+                    className="btn-search" 
+                    disabled={searchLoading}
+                  >
+                    {searchLoading ? 'Searching...' : 'Search'}
+                  </button>
+                  {searchResults.length > 0 && (
+                    <button 
+                      type="button" 
+                      className="btn-clear" 
+                      onClick={clearSearch}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              {searchError && (
+                <div className="search-error">
+                  {searchError}
+                </div>
+              )}
+
+              {searchResults.length > 0 && (
+                <div className="search-results">
+                  {searchResults.map((product) => (
+                    <div key={product._id} className="product-card">
+                      <h4>{product.name}</h4>
+                      <div className="product-details">
+                        <div><strong>Product ID:</strong> {product.productId}</div>
+                        <div><strong>Category:</strong> {product.category || '-'}</div>
+                        <div><strong>Brand:</strong> {product.brand || '-'}</div>
+                        
+                        {product.variants && product.variants.length > 0 ? (
+                          <div className="variants-container">
+                            <strong>Variants:</strong>
+                            <div className="variants-list">
+                              {product.variants.map((variant, idx) => (
+                                <div key={idx} className="variant-item">
+                                  <div><strong>Variant ID</strong><span>{variant.variantId}</span></div>
+                                  <div><strong>Size</strong><span>{variant.size}</span></div>
+                                  <div><strong>Colors</strong><span>{Array.isArray(variant.colors) ? variant.colors.join(', ') : (variant.color || '-')}</span></div>
+                                  <div>
+                                    <strong>Stock</strong>
+                                    <span className={variant.stockQuantity > 0 ? 'stock-in' : 'stock-out'}>
+                                      {variant.stockQuantity || 0} units
+                                      {variant.stockQuantity === 0 && <span className="stock-badge out">Out of Stock</span>}
+                                    </span>
+                                  </div>
+                                  <div><strong>Price</strong><span>Rs {variant.sellingPrice?.toFixed(2) || '0.00'}</span></div>
+                                </div>
+                              ))}
+                              <div className="total-stock-summary">
+                                <strong>Total Stock (All Variants):</strong> {product.totalStockQuantity || product.variants.reduce((sum, v) => sum + (v.stockQuantity || 0), 0)} units
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div>
+                              <strong>Stock:</strong>
+                              <span className={(product.stockQuantity || product.stockInUnits || 0) > 0 ? 'stock-in' : 'stock-out'}>
+                                {product.stockQuantity || product.stockInUnits || 0} units
+                                {(product.stockQuantity || product.stockInUnits || 0) === 0 && <span className="stock-badge out">Out of Stock</span>}
+                              </span>
+                            </div>
+                            <div><strong>Price:</strong> Rs {(product.sellingPrice || product.retailPricePerUnit || 0).toFixed(2)}</div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
 
           {activeTab === 'transactions' && (

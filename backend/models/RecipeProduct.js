@@ -10,6 +10,7 @@ const RecipeProductSchema = new mongoose.Schema(
       index: true
     },
 
+    productId: { type: String, required: true, trim: true, index: true }, // Main product ID for search
     name: { type: String, required: true, trim: true },
     category: { type: String, default: null },
     barcode: { type: String, default: null },
@@ -37,6 +38,8 @@ const RecipeProductSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+RecipeProductSchema.index({ shop: 1, productId: 1 }, { unique: true });
 
 RecipeProductSchema.methods.estimateCost = async function () {
   const RawMaterial = mongoose.model('RawMaterial');

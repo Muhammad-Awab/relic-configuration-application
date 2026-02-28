@@ -45,10 +45,10 @@ const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) 
 };
 
 const REQUIRED_FIELDS_BY_BUSINESS_TYPE = {
-  product: ['name', 'brand', 'category', 'sku', 'costPrice', 'sellingPrice', 'stockQuantity'],
-  clothing: ['name', 'category'],
-  recipe: ['name', 'sellingPrice'],
-  wholesale: ['name', 'brand', 'category', 'sku', 'stockInUnits', 'costPricePerUnit', 'retailPricePerUnit']
+  product: ['name', 'brand', 'category', 'sku', 'productId', 'costPrice', 'sellingPrice', 'stockQuantity'],
+  clothing: ['name', 'category', 'productId'],
+  recipe: ['name', 'productId', 'sellingPrice'],
+  wholesale: ['name', 'brand', 'category', 'sku', 'productId', 'stockInUnits', 'costPricePerUnit', 'retailPricePerUnit']
 };
 
 const PRICE_FIELDS_REQUIRE_POSITIVE = new Set([
@@ -207,6 +207,7 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
     
     return {
       shop: shopId,
+      productId: body.productId,
       name: body.name,
       category: body.category,
       brand: body.brand || null,
@@ -227,21 +228,34 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
   }
 
   if (businessType === 'clothing') {
-    // Process variants and assign fallback barcodes
-    const variants = Array.isArray(body.variants) ? body.variants.map(variant => ({
+    // Validate at least 1 variant is present
+    if (!Array.isArray(body.variants) || body.variants.length === 0) {
+      throw new Error('At least one variant is required for clothing products');
+    }
+
+    // Process variants and assign fallback barcodes and variantIds
+    const variants = body.variants.map((variant, idx) => ({
       ...variant,
+      variantId: variant.variantId || `${body.productId || 'V'}-VAR${idx + 1}`,
       // Use SKU as fallback barcode for variants if barcode not provided
-      barcode: variant.barcode || variant.sku || null
-    })) : [];
+      barcode: variant.barcode || variant.sku || null,
+      // Ensure colors is an array
+      colors: Array.isArray(variant.colors) ? variant.colors : (variant.color ? [variant.color] : [])
+    }));
+
+    // Calculate total stock from variants
+    const totalStockQuantity = variants.reduce((sum, v) => sum + (v.stockQuantity || 0), 0);
     
     return {
       shop: shopId,
+      productId: body.productId,
       name: body.name,
       category: body.category,
       brand: body.brand || null,
       barcode: body.barcode || null,
       description: body.description || '',
       variants,
+      totalStockQuantity,
       defaultUnit: body.defaultUnit || 'piece',
       ...(supplierId !== undefined && { supplierId }),
       ...supplierUpdate,
@@ -310,6 +324,7 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
 
     return {
       shop: shopId,
+      productId: body.productId,
       name: body.name,
       category: body.category || null,
       barcode: body.barcode || null,
@@ -327,6 +342,7 @@ const mapPayloadByBusinessType = async (businessType, shopId, body, options = {}
     
     return {
       shop: shopId,
+      productId: body.productId,
       name: body.name,
       category: body.category,
       brand: body.brand || null,
@@ -783,3 +799,49 @@ exports.searchByName = async (req, res) => {
     res.status(500).json({ message: error.message });
   }
 };
+
+// Search products by Product ID or Variant ID
+exports.searchById = async (req, res) => {
+  try {
+    const { id, shop } = req.query;
+
+    if (!id || !shop) {
+      return res.status(400).json({ message: 'ID and shop are required' });
+    }
+
+    const shopDoc = await Shop.findById(shop).lean();
+    if (!shopDoc) {
+      return res.status(404).json({ message: 'Shop not found' });
+    }
+
+    const Model = getBusinessModel(shopDoc.businessType);
+    let products = [];
+
+    // Search by productId first
+    const productsByProductId = await Model.find({
+      shop,
+      productId: id
+    }).limit(50);
+
+    products = products.concat(productsByProductId);
+
+    // For clothing, also search by variantId
+    if (shopDoc.businessType === 'clothing' && products.length === 0) {
+      const clothingByVariantId = await Clothing.find({
+        shop,
+        'variants.variantId': id
+      }).limit(50);
+
+      products = products.concat(clothingByVariantId);
+    }
+
+    if (products.length === 0) {
+      return res.status(404).json({ message: 'No products found with this ID' });
+    }
+
+    res.status(200).json({ products });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+

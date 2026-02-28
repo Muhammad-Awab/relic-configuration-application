@@ -20,6 +20,9 @@ router.get('/search/code', auth, productController.searchByCode);
 // Search by name
 router.get('/search/name', auth, productController.searchByName);
 
+// Search by Product ID or Variant ID
+router.get('/search/id', auth, productController.searchById);
+
 // Get single product
 router.get('/:id', auth, productController.getProduct);
 

@@ -18,6 +18,7 @@ const WholesaleSchema = new mongoose.Schema(
       index: true
     },
 
+    productId: { type: String, required: true, trim: true, index: true }, // Main product ID for search
     name: { type: String, required: true, trim: true },
     category: { type: String, required: true },
     brand: { type: String, default: null },
@@ -48,6 +49,7 @@ const WholesaleSchema = new mongoose.Schema(
 );
 
 WholesaleSchema.index({ shop: 1, sku: 1 }, { unique: true });
+WholesaleSchema.index({ shop: 1, productId: 1 }, { unique: true });
 
 WholesaleSchema.methods.priceForQty = function (qty) {
   const tiers = (this.wholesaleTiers || []).slice().sort((a, b) => b.minQty - a.minQty);

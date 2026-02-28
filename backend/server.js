@@ -170,6 +170,8 @@ app.all('/auth/*', (req, res) => {
 // API Routes with rate limiting
 app.use('/api/auth', authLimiter, require('./routes/authRoutes'));
 app.use('/api/products', require('./routes/productRoutes'));
+app.use('/api/categories', require('./routes/categoryRoutes'));
+app.use('/api/suppliers', require('./routes/supplierRoutes'));
 app.use('/api/expenses', require('./routes/expenseRoutes'));
 app.use('/api/transactions', require('./routes/transactionRoutes'));
 app.use('/api/analytics', require('./routes/analyticsRoutes'));

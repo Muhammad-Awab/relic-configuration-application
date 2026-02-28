@@ -8,11 +8,11 @@ const SupplierSchema = new mongoose.Schema(
       required: [true, 'Shop is required'],
       index: true
     },
-    name: { type: String, required: true, trim: true },
-    phone: { type: String, default: null, trim: true },
+    name: { type: String, required: [true, 'Name is required'], trim: true },
+    contactNumber: { type: String, required: [true, 'Contact number is required'], trim: true },
     email: { type: String, default: null, trim: true },
     address: { type: String, default: null, trim: true },
-    suppliesProducts: { type: [String], default: [] },
+    suppliesProducts: { type: [String], default: [], trim: true },
     notes: { type: String, default: '' },
     isActive: { type: Boolean, default: true }
   },

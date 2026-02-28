@@ -20,6 +20,7 @@ const ProductSchema = new mongoose.Schema(
       index: true
     },
 
+    productId: { type: String, required: true, trim: true, index: true }, // Main product ID for search
     name: { type: String, required: true, trim: true },
     category: { type: String, index: true, required: true },
     brand: { type: String, default: null },
@@ -52,6 +53,7 @@ const ProductSchema = new mongoose.Schema(
 );
 
 ProductSchema.index({ shop: 1, sku: 1 }, { unique: true });
+ProductSchema.index({ shop: 1, productId: 1 }, { unique: true });
 ProductSchema.index(
   { shop: 1, barcode: 1 },
   {

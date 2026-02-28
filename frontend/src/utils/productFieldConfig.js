@@ -7,6 +7,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
     description: 'General stores, pharmacies, packaged goods',
     fields: {
       basicInfo: [
+        { name: 'productId', label: 'Product ID', type: 'text', required: true },
         { name: 'name', label: 'Product Name', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'text', required: true },
         { name: 'brand', label: 'Brand', type: 'text', required: true },
@@ -22,7 +23,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
         { name: 'stockQuantity', label: 'Stock Quantity', type: 'number', required: true },
         {
           name: 'unit',
-          label: 'Unit',
+          label: 'Default Unit',
           type: 'select',
           options: ['piece', 'kg', 'liter', 'pack', 'box'],
           required: false
@@ -31,9 +32,12 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
         { name: 'expiryDate', label: 'Expiry Date', type: 'date', required: false },
         { name: 'batchNumber', label: 'Batch Number', type: 'text', required: false }
       ],
-      additional: [
-        { name: 'supplierName', label: 'Supplier Name', type: 'text', required: false }
-      ]
+      supplier: [
+        { name: 'supplier', label: 'Supplier', type: 'select', required: false },
+        { name: 'supplierSKU', label: 'Supplier SKU', type: 'text', required: false },
+        { name: 'minOrderQty', label: 'Min Order Quantity', type: 'number', required: false }
+      ],
+      additional: []
     }
   },
 
@@ -43,6 +47,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
     description: 'Clothing items with size/color variants',
     fields: {
       basicInfo: [
+        { name: 'productId', label: 'Product ID', type: 'text', required: true },
         { name: 'name', label: 'Item Name', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'text', required: true },
         { name: 'brand', label: 'Brand', type: 'text', required: false },
@@ -50,12 +55,15 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
         { name: 'description', label: 'Description', type: 'textarea', required: false }
       ],
       inventory: [
+        { name: 'totalStockQuantity', label: 'Total Stock (All Variants)', type: 'number', required: false, readOnly: true },
         { name: 'defaultUnit', label: 'Default Unit', type: 'text', required: false },
         { name: 'lowStockAlert', label: 'Low Stock Alert', type: 'number', required: false }
       ],
-      additional: [
-        { name: 'supplierName', label: 'Supplier Name', type: 'text', required: false }
-      ]
+      supplier: [
+        { name: 'supplier', label: 'Supplier', type: 'select', required: false },
+        { name: 'supplierSKU', label: 'Supplier SKU', type: 'text', required: false }
+      ],
+      additional: []
     }
   },
 
@@ -65,6 +73,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
     description: 'Bakery, restaurant, prepared foods',
     fields: {
       basicInfo: [
+        { name: 'productId', label: 'Product ID', type: 'text', required: true },
         { name: 'name', label: 'Recipe Product Name', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'text', required: false },
         { name: 'barcode', label: 'Barcode', type: 'text', required: false }
@@ -73,7 +82,12 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
         { name: 'sellingPrice', label: 'Selling Price', type: 'number', required: true },
         { name: 'wastePercentage', label: 'Waste %', type: 'number', required: false },
         { name: 'yield', label: 'Yield (units)', type: 'number', required: false }
-      ]
+      ],
+      supplier: [
+        { name: 'supplier', label: 'Supplier', type: 'select', required: false },
+        { name: 'supplierSKU', label: 'Supplier SKU', type: 'text', required: false }
+      ],
+      additional: []
     }
   },
 
@@ -83,6 +97,7 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
     description: 'Bulk selling with tier pricing',
     fields: {
       basicInfo: [
+        { name: 'productId', label: 'Product ID', type: 'text', required: true },
         { name: 'name', label: 'Product Name', type: 'text', required: true },
         { name: 'category', label: 'Category', type: 'text', required: true },
         { name: 'brand', label: 'Brand', type: 'text', required: true },
@@ -102,9 +117,12 @@ export const PRODUCT_FIELDS_BY_BUSINESS_TYPE = {
         { name: 'costPricePerUnit', label: 'Cost Price Per Unit', type: 'number', required: true },
         { name: 'retailPricePerUnit', label: 'Retail Price Per Unit', type: 'number', required: true }
       ],
-      additional: [
-        { name: 'supplierName', label: 'Supplier Name', type: 'text', required: false }
-      ]
+      supplier: [
+        { name: 'supplier', label: 'Supplier', type: 'select', required: false },
+        { name: 'supplierSKU', label: 'Supplier SKU', type: 'text', required: false },
+        { name: 'minOrderQty', label: 'Min Order Quantity', type: 'number', required: false }
+      ],
+      additional: []
     }
   }
 };
