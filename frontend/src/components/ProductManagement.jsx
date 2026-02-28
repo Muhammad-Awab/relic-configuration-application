@@ -234,13 +234,6 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
     setFormData(getDefaultFormData(businessType));
   }, [businessType]);
 
-  // Handle product editing from parent component
-  useEffect(() => {
-    if (productToEdit) {
-      handleEdit(productToEdit);
-    }
-  }, [productToEdit]);
-
   const fetchShopDetails = async () => {
     try {
       const response = await axios.get(
@@ -535,6 +528,13 @@ const ProductManagement = ({ shopId, businessType: propBusinessType, onProductAd
 
     setFormData({ ...base, ...product, variants: normalizedVariants, supplier });
   };
+
+  // Handle product editing from parent component
+  useEffect(() => {
+    if (productToEdit) {
+      handleEdit(productToEdit);
+    }
+  }, [productToEdit]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
