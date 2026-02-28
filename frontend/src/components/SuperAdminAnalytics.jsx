@@ -35,6 +35,12 @@ const SuperAdminAnalytics = () => {
     const [activeView, setActiveView] = useState('shops'); // 'shops' | 'activity'
 
     const token = localStorage.getItem('token');
+    
+    // Validate token exists
+    if (!token) {
+        console.error('[SuperAdmin Analytics] No auth token found');
+    }
+    
     const headers = { Authorization: `Bearer ${token}` };
 
     useEffect(() => {
@@ -45,14 +51,50 @@ const SuperAdminAnalytics = () => {
         try {
             setLoading(true);
             setError('');
+            
+            console.log('[SuperAdmin Analytics] Loading data...');
+            console.log('[SuperAdmin Analytics] API URL:', process.env.REACT_APP_API_URL);
+            
             const [sysRes, actRes] = await Promise.allSettled([
                 axios.get(`${process.env.REACT_APP_API_URL}/superadmin/analytics`, { headers }),
                 axios.get(`${process.env.REACT_APP_API_URL}/superadmin/activity-report`, { headers })
             ]);
-            if (sysRes.status === 'fulfilled') setSysData(sysRes.value.data);
-            if (actRes.status === 'fulfilled') setActivityData(actRes.value.data);
+            
+            // Log any failed requests for debugging
+            const failures = [];
+            if (sysRes.status === 'rejected') {
+                const errorMsg = sysRes.reason?.response?.data?.message || sysRes.reason?.message || 'Unknown error';
+                console.error('[SuperAdmin Analytics] System analytics request failed:', errorMsg);
+                failures.push(`System Analytics: ${errorMsg}`);
+            }
+            if (actRes.status === 'rejected') {
+                const errorMsg = actRes.reason?.response?.data?.message || actRes.reason?.message || 'Unknown error';
+                console.error('[SuperAdmin Analytics] Activity report request failed:', errorMsg);
+                failures.push(`Activity Report: ${errorMsg}`);
+            }
+
+            // Show warning if some requests failed
+            if (failures.length > 0 && failures.length < 2) {
+                console.warn(`[SuperAdmin Analytics] ${failures.length} requests failed:`, failures);
+            }
+
+            if (sysRes.status === 'fulfilled') {
+                setSysData(sysRes.value.data);
+                console.log('[SuperAdmin Analytics] System data loaded:', sysRes.value.data);
+            }
+            
+            if (actRes.status === 'fulfilled') {
+                setActivityData(actRes.value.data);
+                console.log('[SuperAdmin Analytics] Activity data loaded:', actRes.value.data);
+            }
+
+            // Check if all requests failed
+            if (sysRes.status === 'rejected' && actRes.status === 'rejected') {
+                setError('Failed to load system analytics. Please check your connection and try again.');
+            }
         } catch (err) {
             setError('Failed to load system analytics.');
+            console.error('[SuperAdmin Analytics] Fetch error:', err);
         } finally {
             setLoading(false);
         }
@@ -61,15 +103,22 @@ const SuperAdminAnalytics = () => {
     if (loading) return <div style={{ padding: 40, textAlign: 'center', color: '#36454f' }}>Loading system analytics...</div>;
     if (error) return <div style={{ padding: 40, textAlign: 'center', color: '#36454f' }}>{error} <button onClick={loadAll} style={{ marginLeft: 10, padding: '6px 14px', cursor: 'pointer' }}>Retry</button></div>;
 
-    // ── Shops Over Time Line Chart ──────────────────────────────────────
-    const timeLabels = (sysData?.shopsOverTime || []).map(
-        d => `${MONTH_NAMES[(d._id.month || 1) - 1]} ${d._id.year}`
+    // Ensure data is not null with safe defaults
+    const safeData = sysData || {};
+    const safeActivityData = activityData || {};
+    const summary = safeData.summary || { totalShops: 0, totalAdmins: 0, totalShopkeepers: 0 };
+
+    // ── Chart Data ──────────────────────────────────────────────────────────────
+
+    // Shops over time
+    const timeLabels = (safeData.shopsOverTime || []).map(
+        d => `${MONTH_NAMES[((d._id?.month || 1) - 1)] || 'Jan'} ${d._id?.year || ''}`
     );
     const shopsOverTimeData = {
         labels: timeLabels,
         datasets: [{
             label: 'Shops Created',
-            data: (sysData?.shopsOverTime || []).map(d => d.count),
+            data: (safeData.shopsOverTime || []).map(d => d.count || 0),
             borderColor: '#36454f',
             backgroundColor: 'rgba(54,69,79,0.15)',
             tension: 0.4,
@@ -80,11 +129,11 @@ const SuperAdminAnalytics = () => {
     };
 
     // ── Business Type Pie ───────────────────────────────────────────────
-    const bizTypeLabels = (sysData?.businessTypeDistribution || []).map(b => b._id || 'Unknown');
+    const bizTypeLabels = (safeData.businessTypeDistribution || []).map(b => b._id || 'Unknown');
     const bizTypePie = {
         labels: bizTypeLabels,
         datasets: [{
-            data: (sysData?.businessTypeDistribution || []).map(b => b.count),
+            data: (safeData.businessTypeDistribution || []).map(b => b.count || 0),
             backgroundColor: COLORS,
             borderWidth: 2,
             borderColor: '#fff'
@@ -92,11 +141,11 @@ const SuperAdminAnalytics = () => {
     };
 
     // ── Active vs Inactive Shops Doughnut ───────────────────────────────
-    const statusLabels = (sysData?.shopStatusSummary || []).map(s => s._id ? 'Active' : 'Inactive');
+    const statusLabels = (safeData.shopStatusSummary || []).map(s => s._id ? 'Active' : 'Inactive');
     const statusDoughnut = {
         labels: statusLabels,
         datasets: [{
-            data: (sysData?.shopStatusSummary || []).map(s => s.count),
+            data: (safeData.shopStatusSummary || []).map(s => s.count || 0),
             backgroundColor: ['#36454f', '#95a5a6'],
             borderWidth: 2,
             borderColor: '#fff'
@@ -104,20 +153,18 @@ const SuperAdminAnalytics = () => {
     };
 
     // ── Module Usage Bar ────────────────────────────────────────────────
-    const moduleLabels = (activityData?.moduleUsage || []).map(m => `${MODULE_ICONS[m._id] || '📌'} ${m._id}`);
+    const moduleLabels = (safeActivityData.moduleUsage || []).map(m => `${MODULE_ICONS[m._id] || '📌'} ${m._id}`);
     const moduleBar = {
         labels: moduleLabels,
         datasets: [
             {
                 label: 'Time Spent (seconds)',
-                data: (activityData?.moduleUsage || []).map(m => m.totalSeconds),
+                data: (safeActivityData.moduleUsage || []).map(m => m.totalSeconds || 0),
                 backgroundColor: COLORS,
                 borderRadius: 5
             }
         ]
     };
-
-    const summary = sysData?.summary || {};
 
     return (
         <div style={{ padding: 20, background: '#f0f2f5', minHeight: '100%' }}>
@@ -150,7 +197,7 @@ const SuperAdminAnalytics = () => {
                     { label: 'Total Shops', value: summary.totalShops ?? 0, icon: '', color: '#36454f' },
                     { label: 'Total Admins', value: summary.totalAdmins ?? 0, icon: '', color: '#2c3e50' },
                     { label: 'Shopkeepers', value: summary.totalShopkeepers ?? 0, icon: '', color: '#95a5a6' },
-                    { label: 'Business Types', value: (sysData?.businessTypeDistribution || []).length, icon: '', color: '#7f8c8d' }
+                    { label: 'Business Types', value: (safeData.businessTypeDistribution || []).length, icon: '', color: '#7f8c8d' }
                 ].map(card => (
                     <div key={card.label} style={{
                         background: 'white', borderRadius: 12, padding: '16px 20px',
@@ -267,7 +314,7 @@ const SuperAdminAnalytics = () => {
                         <h3 style={{ margin: '0 0 16px 0', color: '#2d3748', fontSize: 15, fontWeight: 600, borderBottom: '2px solid #f0f2f5', paddingBottom: 10 }}>
                             🏆 Most Active Users
                         </h3>
-                        {(activityData?.mostActiveUsers || []).length > 0 ? (
+                        {(safeActivityData.mostActiveUsers || []).length > 0 ? (
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
                                 <thead>
                                     <tr style={{ background: '#f7fafc' }}>
@@ -277,7 +324,7 @@ const SuperAdminAnalytics = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {activityData.mostActiveUsers.map((u, i) => (
+                                    {safeActivityData.mostActiveUsers.map((u, i) => (
                                         <tr key={i} style={{ borderBottom: '1px solid #f0f2f5' }}>
                                             <td style={{ padding: '10px 14px', color: '#a0aec0' }}>#{i + 1}</td>
                                             <td style={{ padding: '10px 14px', fontWeight: 600, color: '#2d3748' }}>{u.name || 'N/A'}</td>
@@ -305,7 +352,7 @@ const SuperAdminAnalytics = () => {
                     </div>
 
                     {/* Per-user per-module breakdown */}
-                    {(activityData?.activityByUser || []).length > 0 && (
+                    {(safeActivityData.activityByUser || []).length > 0 && (
                         <div style={{ background: 'white', borderRadius: 12, padding: 20, boxShadow: '0 2px 10px rgba(0,0,0,0.07)', marginBottom: 20 }}>
                             <h3 style={{ margin: '0 0 16px 0', color: '#2d3748', fontSize: 15, fontWeight: 600, borderBottom: '2px solid #f0f2f5', paddingBottom: 10 }}>
                                 🔍 Detailed Activity Breakdown (User × Feature)
@@ -319,7 +366,7 @@ const SuperAdminAnalytics = () => {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {activityData.activityByUser.slice(0, 20).map((a, i) => (
+                                    {safeActivityData.activityByUser.slice(0, 20).map((a, i) => (
                                         <tr key={i} style={{ borderBottom: '1px solid #f0f2f5' }}>
                                             <td style={{ padding: '9px 14px', color: '#2d3748', fontWeight: 500 }}>{a.userName || 'N/A'}</td>
                                             <td style={{ padding: '9px 14px' }}>

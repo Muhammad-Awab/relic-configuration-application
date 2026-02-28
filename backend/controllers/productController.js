@@ -28,44 +28,9 @@ const getBaseUrl = (req) => {
 };
 
 const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) => {
+  // QR code file generation disabled - only store barcodes
+  // Shopkeepers will scan QR codes containing barcodes, and system will match by barcode field
   let needsSave = false;
-
-  if (businessType === 'clothing') {
-    const prevVariants = new Map(
-      (previousProduct?.variants || []).map((variant) => [variant.sku, variant])
-    );
-    let variantsUpdated = false;
-
-    for (const variant of product.variants || []) {
-      const previousVariant = prevVariants.get(variant.sku);
-      const barcodeChanged = !previousVariant || previousVariant.barcode !== variant.barcode;
-
-      if (variant.barcode && (!variant.qrCodeUrl || barcodeChanged)) {
-        const fileName = await generateQrCodeFile(
-          variant.barcode,
-          `clothing_${product._id}_${variant.sku}`
-        );
-        variant.qrCodeUrl = `${baseUrl}/qrcodes/${fileName}`;
-        variantsUpdated = true;
-      }
-    }
-
-    if (product.barcode) {
-      const barcodeChanged = !previousProduct || previousProduct.barcode !== product.barcode;
-      if (!product.qrCodeUrl || barcodeChanged) {
-        const fileName = await generateQrCodeFile(product.barcode, `clothing_${product._id}`);
-        product.qrCodeUrl = `${baseUrl}/qrcodes/${fileName}`;
-        needsSave = true;
-      }
-    }
-
-    if (variantsUpdated) {
-      product.markModified('variants');
-      needsSave = true;
-    }
-
-    return needsSave;
-  }
 
   // For recipe products, assign fallback barcode if needed
   if (businessType === 'recipe' && !product.barcode) {
@@ -73,14 +38,9 @@ const syncQrCodes = async ({ businessType, product, previousProduct, baseUrl }) 
     needsSave = true;
   }
 
-  const barcodeChanged = !previousProduct || previousProduct.barcode !== product.barcode;
-
-  if (product.barcode && (!product.qrCodeUrl || barcodeChanged)) {
-    const fileName = await generateQrCodeFile(product.barcode, `${businessType}_${product._id}`);
-    product.qrCodeUrl = `${baseUrl}/qrcodes/${fileName}`;
-    needsSave = true;
-  }
-
+  // Note: qrCodeUrl field is no longer populated
+  // Barcodes are stored, and scanning compares scanned value with barcode field
+  
   return needsSave;
 };
 
@@ -426,6 +386,8 @@ exports.addProduct = async (req, res) => {
     const Model = getBusinessModel(shopDoc.businessType);
     const payload = await mapPayloadByBusinessType(shopDoc.businessType, shop, req.body);
 
+    console.log(`[PRODUCT] Creating ${shopDoc.businessType} with barcode:`, payload.barcode || 'none');
+
     const product = new Model(payload);
 
     await product.save();
@@ -442,11 +404,14 @@ exports.addProduct = async (req, res) => {
       await product.save();
     }
 
+    console.log(`[PRODUCT] Product created successfully. ID: ${product._id}, Barcode: ${product.barcode || 'none'}`);
+
     res.status(201).json({
       message: 'Product created successfully',
       product
     });
   } catch (error) {
+    console.error('[PRODUCT] Add product error:', error.message, error.stack);
     const status = error.message && error.message.toLowerCase().includes('supplier') ? 400 : 500;
     res.status(status).json({ message: error.message });
   }
@@ -679,13 +644,17 @@ exports.searchByBarcode = async (req, res) => {
     const { barcode, shop } = req.query;
 
     if (!barcode || !shop) {
+      console.error('[PRODUCT] Search by barcode: Missing barcode or shop parameter');
       return res.status(400).json({
         message: 'Barcode and shop are required'
       });
     }
 
+    console.log(`[PRODUCT] Searching for barcode: "${barcode}" in shop: ${shop}`);
+
     const shopDoc = await Shop.findById(shop).lean();
     if (!shopDoc) {
+      console.error('[PRODUCT] Search by barcode: Shop not found');
       return res.status(404).json({ message: 'Shop not found' });
     }
 
@@ -693,6 +662,7 @@ exports.searchByBarcode = async (req, res) => {
       return res.status(400).json({ message: 'Barcode search not supported for this business type' });
     }
 
+    // For clothing business type - search in variants
     if (shopDoc.businessType === 'clothing') {
       const product = await Clothing.findOne({
         shop,
@@ -700,10 +670,12 @@ exports.searchByBarcode = async (req, res) => {
       });
 
       if (!product) {
-        return res.status(404).json({ message: 'Product not found' });
+        console.log('[PRODUCT] No clothing product found with barcode:', barcode);
+        return res.status(404).json({ message: 'Product not found with this barcode' });
       }
 
       const variant = (product.variants || []).find((v) => v.barcode === barcode);
+      console.log('[PRODUCT] Found clothing variant:', variant?.sku);
 
       return res.status(200).json({
         product: {
@@ -713,15 +685,19 @@ exports.searchByBarcode = async (req, res) => {
       });
     }
 
+    // For product and wholesale - search directly
     const Model = getBusinessModel(shopDoc.businessType);
     const product = await Model.findOne({ barcode, shop });
 
     if (!product) {
-      return res.status(404).json({ message: 'Product not found' });
+      console.log(`[PRODUCT] No ${shopDoc.businessType} found with barcode:`, barcode);
+      return res.status(404).json({ message: 'Product not found with this barcode' });
     }
 
+    console.log(`[PRODUCT] Found ${shopDoc.businessType}:`, product.name);
     res.status(200).json({ product });
   } catch (error) {
+    console.error('[PRODUCT] Search by barcode error:', error.message, error.stack);
     res.status(500).json({ message: error.message });
   }
 };

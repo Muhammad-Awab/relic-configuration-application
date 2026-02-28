@@ -76,9 +76,23 @@ const Analytics = ({ shopId }) => {
   const activityStart = useRef(Date.now());
 
   const token = localStorage.getItem('token');
+  
+  // Validate token exists
+  if (!token) {
+    console.error('[Analytics] No auth token found');
+  }
+  
   const headers = { Authorization: `Bearer ${token}` };
 
   useEffect(() => {
+    if (!shopId) {
+      console.error('[Analytics] No shopId provided');
+      setError('Shop ID is missing. Please refresh the page and try again.');
+      setLoading(false);
+      return;
+    }
+    
+    console.log('[Analytics] Initializing with shopId:', shopId);
     fetchAnalyticsData();
     activityStart.current = Date.now();
 
@@ -93,10 +107,20 @@ const Analytics = ({ shopId }) => {
         ).catch(() => { });
       }
     };
-  }, []);
+  }, [shopId]);
 
   const fetchAnalyticsData = async () => {
     try {
+      if (!shopId) {
+        console.error('[Analytics] Cannot fetch data: shopId is missing');
+        setError('Shop ID is missing. Please refresh the page.');
+        setLoading(false);
+        return;
+      }
+
+      console.log('[Analytics] Fetching data for shopId:', shopId);
+      console.log('[Analytics] API URL:', process.env.REACT_APP_API_URL);
+
       setLoading(true);
       setError('');
 
@@ -108,8 +132,31 @@ const Analytics = ({ shopId }) => {
         axios.get(`${process.env.REACT_APP_API_URL}/transactions/profit/total?shop=${shopId}`, { headers })
       ]);
 
-      if (dashRes.status === 'fulfilled') setDashboardData(dashRes.value.data);
-      if (trendsRes.status === 'fulfilled') setSalesTrends(trendsRes.value.data.trends || []);
+      // Log any failed requests for debugging
+      const requests = ['Dashboard', 'Trends', 'Today Profit', 'Monthly Profit', 'Total Profit'];
+      const failures = [];
+      [dashRes, trendsRes, todayRes, monthlyRes, totalRes].forEach((res, idx) => {
+        if (res.status === 'rejected') {
+          const errorMsg = res.reason?.response?.data?.message || res.reason?.message || 'Unknown error';
+          console.error(`[Analytics] ${requests[idx]} request failed:`, errorMsg);
+          failures.push(`${requests[idx]}: ${errorMsg}`);
+        }
+      });
+
+      // Show warning if some requests failed but not all
+      if (failures.length > 0 && failures.length < 5) {
+        console.warn(`[Analytics] ${failures.length} requests failed:`, failures);
+      }
+
+      if (dashRes.status === 'fulfilled') {
+        setDashboardData(dashRes.value.data);
+        console.log('[Analytics] Dashboard data:', dashRes.value.data);
+      }
+      
+      if (trendsRes.status === 'fulfilled') {
+        setSalesTrends(trendsRes.value.data.trends || []);
+        console.log('[Analytics] Trends data:', trendsRes.value.data.trends?.length || 0, 'days');
+      }
 
       const todayD = todayRes.status === 'fulfilled' ? todayRes.value.data : {};
       const monthlyD = monthlyRes.status === 'fulfilled' ? monthlyRes.value.data : {};
@@ -123,9 +170,21 @@ const Analytics = ({ shopId }) => {
         monthlySales: monthlyD.totalAmount || 0,
         totalSales: totalD.totalAmount || 0
       });
+
+      console.log('[Analytics] Profit data:', {
+        today: todayD.totalProfit || 0,
+        monthly: monthlyD.totalProfit || 0,
+        total: totalD.totalProfit || 0
+      });
+
+      // Check if all requests failed
+      const allFailed = [dashRes, trendsRes, todayRes, monthlyRes, totalRes].every(r => r.status === 'rejected');
+      if (allFailed) {
+        setError('Failed to load analytics data. Please check your connection and try again.');
+      }
     } catch (err) {
       setError('Failed to load analytics. Please try again.');
-      console.error(err);
+      console.error('[Analytics] Fetch error:', err);
     } finally {
       setLoading(false);
     }

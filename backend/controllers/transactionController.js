@@ -242,6 +242,7 @@ exports.getTodayProfit = async (req, res) => {
     const { shop } = req.query;
 
     if (!shop) {
+      console.error('[TRANSACTION] Today profit: Shop parameter missing');
       return res.status(400).json({ message: 'Shop is required' });
     }
 
@@ -253,10 +254,12 @@ exports.getTodayProfit = async (req, res) => {
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
+    console.log(`[TRANSACTION] Fetching today's profit for shop ${shopId}`);
+
     const transactions = await Transaction.find({
       shop: shopId,
       date: { $gte: startOfDay, $lte: endOfDay }
-    });
+    }).lean();
 
     let totalAmount = 0;
     let totalProfit = 0;
@@ -287,14 +290,17 @@ exports.getTodayProfit = async (req, res) => {
     totalAmount = parseFloat(totalAmount.toFixed(2));
     totalProfit = parseFloat(totalProfit.toFixed(2));
 
+    console.log(`[TRANSACTION] Today result: transactions=${transactions.length}, amount=${totalAmount}, profit=${totalProfit}`);
+
     res.status(200).json({
       date: new Date().toDateString(),
       transactionCount: transactions.length,
       totalAmount,
       totalProfit,
-      averageTransaction: transactions.length > 0 ? totalAmount / transactions.length : 0
+      averageTransaction: transactions.length > 0 ? parseFloat((totalAmount / transactions.length).toFixed(2)) : 0
     });
   } catch (error) {
+    console.error('[TRANSACTION] Today profit error:', error.message, error.stack);
     res.status(500).json({ message: error.message });
   }
 };
@@ -305,6 +311,7 @@ exports.getMonthlyProfit = async (req, res) => {
     const { shop, month, year } = req.query;
 
     if (!shop) {
+      console.error('[TRANSACTION] Monthly profit: Shop parameter missing');
       return res.status(400).json({ message: 'Shop is required' });
     }
 
@@ -318,10 +325,12 @@ exports.getMonthlyProfit = async (req, res) => {
     const startOfMonth = new Date(yearValue, monthValue, 1);
     const endOfMonth = new Date(yearValue, monthValue + 1, 0, 23, 59, 59, 999);
 
+    console.log(`[TRANSACTION] Fetching monthly profit for shop ${shopId}, period: ${startOfMonth.toDateString()} to ${endOfMonth.toDateString()}`);
+
     const transactions = await Transaction.find({
       shop: shopId,
       date: { $gte: startOfMonth, $lte: endOfMonth }
-    });
+    }).lean();
 
     let totalAmount = 0;
     let totalProfit = 0;
@@ -352,14 +361,17 @@ exports.getMonthlyProfit = async (req, res) => {
     totalAmount = parseFloat(totalAmount.toFixed(2));
     totalProfit = parseFloat(totalProfit.toFixed(2));
 
+    console.log(`[TRANSACTION] Monthly result: transactions=${transactions.length}, amount=${totalAmount}, profit=${totalProfit}`);
+
     res.status(200).json({
       month: startOfMonth.toLocaleString('default', { month: 'long', year: 'numeric' }),
       transactionCount: transactions.length,
       totalAmount,
       totalProfit,
-      averageTransaction: transactions.length > 0 ? totalAmount / transactions.length : 0
+      averageTransaction: transactions.length > 0 ? parseFloat((totalAmount / transactions.length).toFixed(2)) : 0
     });
   } catch (error) {
+    console.error('[TRANSACTION] Monthly profit error:', error.message, error.stack);
     res.status(500).json({ message: error.message });
   }
 };
@@ -370,13 +382,16 @@ exports.getTotalProfit = async (req, res) => {
     const { shop } = req.query;
 
     if (!shop) {
+      console.error('[TRANSACTION] Total profit: Shop parameter missing');
       return res.status(400).json({ message: 'Shop is required' });
     }
 
     const mongoose = require('mongoose');
     const shopId = mongoose.Types.ObjectId.isValid(shop) ? new mongoose.Types.ObjectId(shop) : shop;
 
-    const transactions = await Transaction.find({ shop: shopId });
+    console.log(`[TRANSACTION] Fetching total profit for shop ${shopId}`);
+
+    const transactions = await Transaction.find({ shop: shopId }).lean();
 
     let totalAmount = 0;
     let totalProfit = 0;
@@ -407,13 +422,16 @@ exports.getTotalProfit = async (req, res) => {
     totalAmount = parseFloat(totalAmount.toFixed(2));
     totalProfit = parseFloat(totalProfit.toFixed(2));
 
+    console.log(`[TRANSACTION] Total result: transactions=${transactions.length}, amount=${totalAmount}, profit=${totalProfit}`);
+
     res.status(200).json({
       totalAmount,
       totalProfit,
       transactionCount: transactions.length,
-      averageTransaction: transactions.length > 0 ? totalAmount / transactions.length : 0
+      averageTransaction: transactions.length > 0 ? parseFloat((totalAmount / transactions.length).toFixed(2)) : 0
     });
   } catch (error) {
+    console.error('[TRANSACTION] Total profit error:', error.message, error.stack);
     res.status(500).json({ message: error.message });
   }
 };

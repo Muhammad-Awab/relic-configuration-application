@@ -23,6 +23,7 @@ exports.getDashboardAnalytics = async (req, res) => {
     const { shop } = req.query;
 
     if (!shop) {
+      console.error('[ANALYTICS] Dashboard: Shop parameter missing');
       return res.status(400).json({ message: 'Shop is required' });
     }
 
@@ -32,14 +33,17 @@ exports.getDashboardAnalytics = async (req, res) => {
     // Get shop with lean
     const shopDoc = await Shop.findById(shopId).lean();
     if (!shopDoc) {
+      console.error('[ANALYTICS] Dashboard: Shop not found:', shop);
       return res.status(404).json({ message: 'Shop not found' });
     }
+
+    console.log(`[ANALYTICS] Dashboard: Fetching data for shop ${shopId} (${shopDoc.businessType})`);
 
     const Model = getBusinessModel(shopDoc.businessType);
     const collectionName = getModelCollectionName(Model);
 
-    // Use Promise.all to parallelize database queries
-    const [topProducts, salesByCategory, lowStockProducts, monthlySalesTrend] = await Promise.all([
+    // Use Promise.allSettled to handle individual failures gracefully
+    const [topProductsRes, salesByCategoryRes, lowStockProductsRes, monthlySalesTrendRes] = await Promise.allSettled([
       // Top sold products with optimized aggregation
       Transaction.aggregate([
         { $match: { shop: shopId } },
@@ -75,69 +79,106 @@ exports.getDashboardAnalytics = async (req, res) => {
             totalQty: 1,
             totalAmount: 1,
             totalProfit: 1,
-            name: { $arrayElemAt: ['$item.name', 0] }
+            name: { 
+              $ifNull: [
+                { $arrayElemAt: ['$item.name', 0] }, 
+                { $concat: ['Product ID: ', { $toString: '$_id' }] }
+              ] 
+            }
           }
         }
-      ]).maxTimeMS(5000),
+      ]).maxTimeMS(10000),
 
       // Sales by category
       (async () => {
-        if (shopDoc.businessType === 'clothing') {
-          return await Clothing.aggregate([
-            { $match: { shop: shopId } },
-            { $unwind: { path: '$variants', preserveNullAndEmptyArrays: true } },
-            {
-              $group: {
-                _id: '$category',
-                count: { $sum: 1 },
-                totalQuantity: { $sum: { $ifNull: ['$variants.stockQuantity', 0] } }
-              }
-            },
-            { $sort: { count: -1 } }
-          ]).maxTimeMS(5000);
-        } else if (shopDoc.businessType === 'recipe') {
-          return await RecipeProduct.aggregate([
-            { $match: { shop: shopId } },
-            { $group: { _id: '$category', count: { $sum: 1 }, totalQuantity: { $sum: 0 } } },
-            { $sort: { count: -1 } }
-          ]).maxTimeMS(5000);
-        } else if (shopDoc.businessType === 'wholesale') {
-          return await WholesaleProduct.aggregate([
-            { $match: { shop: shopId } },
-            { $group: { _id: '$category', count: { $sum: 1 }, totalQuantity: { $sum: '$stockInUnits' } } },
-            { $sort: { count: -1 } }
-          ]).maxTimeMS(5000);
-        } else {
-          return await Product.aggregate([
-            { $match: { shop: shopId } },
-            { $group: { _id: '$category', count: { $sum: 1 }, totalQuantity: { $sum: '$stockQuantity' } } },
-            { $sort: { count: -1 } }
-          ]).maxTimeMS(5000);
+        try {
+          if (shopDoc.businessType === 'clothing') {
+            const results = await Clothing.aggregate([
+              { $match: { shop: shopId } },
+              { $unwind: { path: '$variants', preserveNullAndEmptyArrays: true } },
+              {
+                $group: {
+                  _id: { $ifNull: ['$category', 'Uncategorized'] },
+                  count: { $sum: 1 },
+                  totalQuantity: { $sum: { $ifNull: ['$variants.stockQuantity', 0] } }
+                }
+              },
+              { $sort: { count: -1 } }
+            ]).maxTimeMS(10000);
+            return results;
+          } else if (shopDoc.businessType === 'recipe') {
+            const results = await RecipeProduct.aggregate([
+              { $match: { shop: shopId } },
+              { 
+                $group: { 
+                  _id: { $ifNull: ['$category', 'Uncategorized'] }, 
+                  count: { $sum: 1 }, 
+                  totalQuantity: { $sum: 0 } 
+                } 
+              },
+              { $sort: { count: -1 } }
+            ]).maxTimeMS(10000);
+            return results;
+          } else if (shopDoc.businessType === 'wholesale') {
+            const results = await WholesaleProduct.aggregate([
+              { $match: { shop: shopId } },
+              { 
+                $group: { 
+                  _id: { $ifNull: ['$category', 'Uncategorized'] }, 
+                  count: { $sum: 1 }, 
+                  totalQuantity: { $sum: '$stockInUnits' } 
+                } 
+              },
+              { $sort: { count: -1 } }
+            ]).maxTimeMS(10000);
+            return results;
+          } else {
+            const results = await Product.aggregate([
+              { $match: { shop: shopId } },
+              { 
+                $group: { 
+                  _id: { $ifNull: ['$category', 'Uncategorized'] }, 
+                  count: { $sum: 1 }, 
+                  totalQuantity: { $sum: '$stockQuantity' } 
+                } 
+              },
+              { $sort: { count: -1 } }
+            ]).maxTimeMS(10000);
+            return results;
+          }
+        } catch (error) {
+          console.error('[ANALYTICS] Sales by category error:', error.message);
+          return [];
         }
       })(),
 
       // Low stock products - optimized
       (async () => {
-        if (shopDoc.businessType === 'clothing') {
-          const items = await Clothing.find({ shop: shopId }).select('name variants lowStockAlert').lean();
-          return items
-            .map(item => ({
-              ...item,
-              currentStock: (item.variants || []).reduce((sum, v) => sum + (v.stockQuantity || 0), 0)
-            }))
-            .filter(item => item.currentStock <= (item.lowStockAlert || 0));
-        } else if (shopDoc.businessType === 'wholesale') {
-          return await WholesaleProduct.find({
-            shop: shopId,
-            $expr: { $lte: ['$stockInUnits', '$lowStockAlert'] }
-          }).select('name stockInUnits lowStockAlert').lean();
-        } else if (shopDoc.businessType === 'recipe') {
+        try {
+          if (shopDoc.businessType === 'clothing') {
+            const items = await Clothing.find({ shop: shopId }).select('name variants lowStockAlert').lean();
+            return items
+              .map(item => ({
+                ...item,
+                currentStock: (item.variants || []).reduce((sum, v) => sum + (v.stockQuantity || 0), 0)
+              }))
+              .filter(item => item.currentStock <= (item.lowStockAlert || 0));
+          } else if (shopDoc.businessType === 'wholesale') {
+            return await WholesaleProduct.find({
+              shop: shopId,
+              $expr: { $lte: ['$stockInUnits', '$lowStockAlert'] }
+            }).select('name stockInUnits lowStockAlert').lean();
+          } else if (shopDoc.businessType === 'recipe') {
+            return [];
+          } else {
+            return await Product.find({
+              shop: shopId,
+              $expr: { $lte: ['$stockQuantity', '$lowStockAlert'] }
+            }).select('name stockQuantity lowStockAlert').lean();
+          }
+        } catch (error) {
+          console.error('[ANALYTICS] Low stock products error:', error.message);
           return [];
-        } else {
-          return await Product.find({
-            shop: shopId,
-            $expr: { $lte: ['$stockQuantity', '$lowStockAlert'] }
-          }).select('name stockQuantity lowStockAlert').lean();
         }
       })(),
 
@@ -157,8 +198,30 @@ exports.getDashboardAnalytics = async (req, res) => {
         },
         { $sort: { '_id.year': 1, '_id.month': 1 } },
         { $limit: 12 }
-      ]).maxTimeMS(5000)
+      ]).maxTimeMS(10000)
     ]);
+
+    // Extract results with proper error handling
+    const topProducts = topProductsRes.status === 'fulfilled' ? topProductsRes.value : [];
+    const salesByCategory = salesByCategoryRes.status === 'fulfilled' ? salesByCategoryRes.value : [];
+    const lowStockProducts = lowStockProductsRes.status === 'fulfilled' ? lowStockProductsRes.value : [];
+    const monthlySalesTrend = monthlySalesTrendRes.status === 'fulfilled' ? monthlySalesTrendRes.value : [];
+
+    // Log any failures
+    if (topProductsRes.status === 'rejected') {
+      console.error('[ANALYTICS] Top products query failed:', topProductsRes.reason?.message);
+    }
+    if (salesByCategoryRes.status === 'rejected') {
+      console.error('[ANALYTICS] Sales by category query failed:', salesByCategoryRes.reason?.message);
+    }
+    if (lowStockProductsRes.status === 'rejected') {
+      console.error('[ANALYTICS] Low stock products query failed:', lowStockProductsRes.reason?.message);
+    }
+    if (monthlySalesTrendRes.status === 'rejected') {
+      console.error('[ANALYTICS] Monthly sales trend query failed:', monthlySalesTrendRes.reason?.message);
+    }
+
+    console.log(`[ANALYTICS] Dashboard results: topProducts=${topProducts.length}, categories=${salesByCategory.length}, lowStock=${lowStockProducts.length}, trends=${monthlySalesTrend.length}`);
 
     res.status(200).json({
       topProducts: topProducts || [],
@@ -167,8 +230,8 @@ exports.getDashboardAnalytics = async (req, res) => {
       monthlySalesTrend: monthlySalesTrend || []
     });
   } catch (error) {
-    console.error('[ANALYTICS] Dashboard error:', error.message);
-    res.status(500).json({ message: 'Failed to fetch analytics' });
+    console.error('[ANALYTICS] Dashboard error:', error.message, error.stack);
+    res.status(500).json({ message: 'Failed to fetch analytics', error: error.message });
   }
 };
 
@@ -178,6 +241,7 @@ exports.getSalesTrends = async (req, res) => {
     const { shop, days = 30 } = req.query;
 
     if (!shop) {
+      console.error('[ANALYTICS] Trends: Shop parameter missing');
       return res.status(400).json({ message: 'Shop is required' });
     }
 
@@ -187,6 +251,8 @@ exports.getSalesTrends = async (req, res) => {
     const daysInt = Math.min(parseInt(days) || 30, 365); // Cap at 365 days
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - daysInt);
+
+    console.log(`[ANALYTICS] Trends: Fetching ${daysInt} days of data for shop ${shopId}`);
 
     const trends = await Transaction.aggregate([
       { $match: { shop: shopId, date: { $gte: startDate } } },
@@ -200,12 +266,14 @@ exports.getSalesTrends = async (req, res) => {
       },
       { $sort: { _id: 1 } },
       { $limit: 365 }
-    ]).maxTimeMS(5000);
+    ]).maxTimeMS(10000);
+
+    console.log(`[ANALYTICS] Trends: Found ${trends.length} days with data`);
 
     res.status(200).json({ trends: trends || [] });
   } catch (error) {
-    console.error('[ANALYTICS] Trends error:', error.message);
-    res.status(500).json({ message: 'Failed to fetch trends' });
+    console.error('[ANALYTICS] Trends error:', error.message, error.stack);
+    res.status(500).json({ message: 'Failed to fetch trends', error: error.message });
   }
 };
 
